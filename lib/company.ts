@@ -1,11 +1,13 @@
 // Firmaoplysninger brugt på forsiden og i de juridiske sider.
-// UDFYLD før lancering: ret værdierne i klammer til jeres rigtige oplysninger.
-// Så længe en værdi står i [klammer], vises "Udkast"-beskeden på de juridiske sider,
-// og firmanavn/CVR skjules i sidefoden.
+// TESTDATA: firmanavn, CVR, adresse, telefon og e-mail er opdigtede, så siden kan afprøves.
+// Før lancering: ret dem til de rigtige oplysninger, og sæt testMode til false.
+// testMode viser en "Testside"-bjælke øverst og holder siden ude af Google.
+// Står en værdi i [klammer], vises "Udkast"-beskeden på de juridiske sider.
 export const company = {
+  testMode: true,
   name: "Maskinudlejning",
-  legalName: "[Firmanavn ApS]",
-  cvr: "[CVR-nummer]",
+  legalName: "Maskinudlejning Test ApS",
+  cvr: "12345678",
   address: "Industrivej 12, 7400 Herning",
   phone: "+45 70 20 10 10",
   email: "hej@maskinudlejning.dk",

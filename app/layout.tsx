@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Inter } from 'next/font/google'
+import { company } from '@/lib/company'
 import { SITE_AREA, SITE_NAME, SITE_URL } from '@/lib/site'
 import './globals.css'
 
@@ -17,12 +18,12 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' },
   openGraph: { type: 'website', locale: 'da_DK', siteName: SITE_NAME, title: `Maskinudlejning i ${SITE_AREA}`, description, url: '/', images: [{ url: '/maskiner-hero.png', alt: 'Maskiner til udlejning' }] },
   twitter: { card: 'summary_large_image', title: `Maskinudlejning i ${SITE_AREA}`, description, images: ['/maskiner-hero.png'] },
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' } },
+  robots: company.testMode ? { index: false, follow: false } : { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' } },
   formatDetection: { telephone: false },
 }
 
 export const viewport: Viewport = { colorScheme: 'light', themeColor: '#171a1b', width: 'device-width', initialScale: 1 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="da" className={inter.variable}><body>{children}{process.env.NODE_ENV === 'production' && <Analytics />}</body></html>
+  return <html lang="da" className={inter.variable}><body>{company.testMode && <div className="test-banner" role="note">Testside: firmaoplysningerne er opdigtede, og bookinger er ikke bindende.</div>}{children}{process.env.NODE_ENV === 'production' && <Analytics />}</body></html>
 }

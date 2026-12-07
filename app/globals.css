@@ -345,3 +345,5 @@ input[type=checkbox],input[type=radio]{accent-color:var(--orange);width:1.05em;h
 .qb-num{display:inline-grid;vertical-align:-4px;margin-right:8px}
 .qb-step-label small{margin-left:6px}
 @media(max-width:560px){.qb-step-label small{display:block;margin:2px 0 0 30px;padding:0}}
+
+.test-banner{background:#fffaeb;color:#7a2e0e;border-bottom:1px solid #f3d9a4;padding:8px 16px;text-align:center;font-size:13px;font-weight:600}
