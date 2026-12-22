@@ -12,7 +12,7 @@ const description = `Lej pladevibrator, betonblander, brydehammer og flamingosk√
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: `Maskinudlejning i ${SITE_AREA} | Book online`, template: `%s | ${SITE_NAME}` },
+  title: { default: `${SITE_NAME} i ${SITE_AREA} | Book online`, template: `%s | ${SITE_NAME}` },
   description,
   applicationName: SITE_NAME,
   keywords: ['succes maskinudlejning', 'maskinudlejning', 'lej maskiner', 'udlejning Herning', 'lej pladevibrator', 'lej betonblander', 'lej brydehammer', 'lej flamingosk√¶rer', 'materieludlejning Midtjylland'],
