@@ -55,7 +55,7 @@ export default async function AccountPage() {
                     {order.discountAmount > 0 && <div>Rabat: −{formatKr(order.discountAmount)}{order.discountLabel ? ` (${order.discountLabel})` : ""}</div>}
                     {order.deposit > 0 && <div>Depositum {formatKr(order.deposit)} opkræves separat</div>}
                   </div>
-                  <div className="order-card-total"><small>I alt inkl. moms</small><strong>{formatKr(withVat(order.total))}</strong><Link href={`/booking?maskine=${Array.from(new Set(order.lines.map((line) => line.machineSlug))).join(",")}`} className="text-link">Book igen</Link>{canCancelOrder(order.lines) && order.status !== "cancelled" && <CancelBookingButton id={order.id} />}</div>
+                  <div className="order-card-total"><small>I alt inkl. moms</small><strong>{formatKr(withVat(order.total))}</strong><Link href={`/booking?maskine=${Array.from(new Set(order.lines.map((line) => line.machineSlug))).join(",")}`} className="text-link">Book igen</Link>{order.status !== "cancelled" && <Link href={`/b/${order.id}`} className="text-link">Forlæng eller ret</Link>}{canCancelOrder(order.lines) && order.status !== "cancelled" && <CancelBookingButton id={order.id} />}</div>
                 </div>
               </article>
             ))}

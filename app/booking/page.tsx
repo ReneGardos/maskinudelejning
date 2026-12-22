@@ -6,6 +6,7 @@ import { accessory, booking, bookingOrder, customerDiscount, deliveryZone, machi
 import { getSessionUser } from "@/lib/session"
 import { isValidDateString, todayInDenmark } from "@/lib/booking-rules"
 import { OrderForm } from "@/components/order-form"
+import { getPriceSettings } from "@/lib/settings"
 import { noIndex } from "@/lib/site"
 
 export const dynamic = "force-dynamic"
@@ -17,7 +18,7 @@ export default async function BookingPage({ searchParams }: Props) {
   const { maskine, start, end, levering, postnr } = await searchParams
   const user = await getSessionUser()
   const today = todayInDenmark()
-  const [machines, accessories, ranges, zones, discount, lastOrder] = await Promise.all([
+  const [machines, accessories, ranges, zones, discount, lastOrder, settings] = await Promise.all([
     db.select().from(machine).where(eq(machine.active, true)).orderBy(asc(machine.category), asc(machine.name)),
     db.select().from(accessory).where(eq(accessory.active, true)).orderBy(asc(accessory.name)),
     // Kun datoer, ingen kundeoplysninger.
@@ -25,6 +26,7 @@ export default async function BookingPage({ searchParams }: Props) {
     db.select().from(deliveryZone).where(eq(deliveryZone.active, true)),
     user ? db.select({ percent: customerDiscount.percent }).from(customerDiscount).where(eq(customerDiscount.userId, user.id)).limit(1) : [],
     user ? db.select({ phone: bookingOrder.customerPhone, company: bookingOrder.company }).from(bookingOrder).where(eq(bookingOrder.userId, user.id)).orderBy(desc(bookingOrder.createdAt)).limit(1) : [],
+    getPriceSettings(),
   ])
 
   const validPeriod = start && end && isValidDateString(start) && isValidDateString(end) && end >= start && start >= today
@@ -44,6 +46,7 @@ export default async function BookingPage({ searchParams }: Props) {
             zones={zones.map((zone) => ({ id: zone.id, name: zone.name, postalCodes: zone.postalCodes, deliveryFee: zone.deliveryFee, collectionFee: zone.collectionFee }))}
             today={today}
             signedIn={Boolean(user)}
+            settings={settings}
             customerPercent={discount[0]?.percent ?? 0}
             initialSlugs={Array.from(new Set((maskine ?? "").split(",").map((slug) => slug.trim()).filter(Boolean)))}
             initialStart={validPeriod ? start : ""}

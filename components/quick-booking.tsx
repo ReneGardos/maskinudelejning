@@ -5,6 +5,9 @@ import Link from "next/link"
 import { ArrowRight, Check, CircleAlert, Hammer, Layers, Package, Truck, Warehouse, Wrench } from "lucide-react"
 import { DateRangeField } from "@/components/date-range-field"
 import { addDays, daysBetween, formatShortDate, isFree, nextFreeStart } from "@/lib/availability-rules"
+import type { PriceSettings } from "@/lib/price-settings"
+import { billedDays } from "@/lib/rental-price"
+import { FreeDaysTip } from "@/components/price-ladder"
 import { findDeliveryZone, formatKr, withVat, type Zone } from "@/lib/pricing"
 
 export type QuickMachine = { slug: string; name: string; category: string; image: string; dailyPrice: number; deliveryAvailable: boolean; bookedRanges: Array<{ startDate: string; endDate: string }> }
@@ -17,7 +20,7 @@ const TASKS = [
   { id: "isolering", label: "Skære isolering", hint: "Flamingo til sokkel og terrændæk", icon: Wrench, match: /flamingo|isoler|eps/i },
 ] as const
 
-export function QuickBooking({ machines, zones, today }: { machines: QuickMachine[]; zones: Zone[]; today: string }) {
+export function QuickBooking({ machines, zones, today, settings }: { machines: QuickMachine[]; zones: Zone[]; today: string; settings: PriceSettings }) {
   const [mode, setMode] = useState<"machine" | "task">("machine")
   const [task, setTask] = useState<string>("")
   const [selected, setSelected] = useState<string[]>([])
@@ -33,9 +36,9 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
   const shown = mode === "task" && activeTask ? machines.filter((item) => activeTask.match.test(`${item.name} ${item.category}`)) : machines
 
   const postalReady = /^\d{4}$/.test(postalCode)
-  const zone = delivery && postalReady ? findDeliveryZone(zones, postalCode) : null
+  const zone = delivery && postalReady ? findDeliveryZone(zones, postalCode, settings) : null
   const deliveryFee = zone ? zone.deliveryFee + zone.collectionFee : 0
-  const noZone = delivery && postalReady && zones.length > 0 && !zone
+  const noZone = delivery && postalReady && !zone
 
   const status = (item: QuickMachine) => {
     if (!validPeriod) return { free: null as boolean | null, next: null as string | null }
@@ -45,7 +48,7 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
   const chosen = machines.filter((item) => selected.includes(item.slug))
   const chosenBusy = chosen.filter((item) => status(item).free === false)
   const notDeliverable = delivery ? chosen.filter((item) => !item.deliveryAvailable) : []
-  const rental = chosen.reduce((sum, item) => sum + days * item.dailyPrice, 0)
+  const rental = chosen.reduce((sum, item) => sum + Math.round(billedDays(start, end, settings) * item.dailyPrice), 0)
   const freeCount = validPeriod ? machines.filter((item) => isFree(item.bookedRanges, start, end)).length : machines.length
 
   function toggle(slug: string) { setSelected((current) => current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug]) }
@@ -122,6 +125,7 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
               </div>
             )}
           </div>
+          {validPeriod && <FreeDaysTip start={start} end={end} settings={settings} isFree={(until) => chosen.every((item) => isFree(item.bookedRanges, start, until))} onUse={setEnd} />}
           {validPeriod && <p className="muted small-print">{freeCount} af {machines.length} maskiner er ledige i perioden.</p>}
         </div>
       </div>
@@ -132,14 +136,13 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
           {chosen.length > 0 && !validPeriod && <span><strong>{chosen.length} {chosen.length === 1 ? "maskine" : "maskiner"} valgt</strong> · vælg periode for at se pris og ledighed</span>}
           {chosen.length > 0 && validPeriod && (
             <>
-              <span className="qb-total"><small>{chosen.length} {chosen.length === 1 ? "maskine" : "maskiner"} · {days} {days === 1 ? "dag" : "dage"}{zone ? ` · levering ${formatKr(deliveryFee)}` : ""}</small><strong>{formatKr(withVat(rental + deliveryFee))}</strong><small>inkl. moms · {formatKr(rental + deliveryFee)} ekskl.</small></span>
+              <span className="qb-total"><small>{chosen.length} {chosen.length === 1 ? "maskine" : "maskiner"} · {days} {days === 1 ? "dag" : "dage"}{zone ? ` · levering ${formatKr(withVat(deliveryFee))}` : ""}</small><strong>{formatKr(withVat(rental + deliveryFee))}</strong><small>inkl. moms · {formatKr(rental + deliveryFee)} ekskl.</small></span>
               {chosenBusy.map((item) => {
                 const next = status(item).next
                 return <span key={item.slug} className="qb-alert"><CircleAlert size={15} /> {item.name} er optaget{next ? <> · <button type="button" className="text-link" onClick={() => { setStart(next); setEnd(addDays(next, days - 1)) }}>flyt til {formatShortDate(next)}–{formatShortDate(addDays(next, days - 1))}</button></> : ""}</span>
               })}
               {notDeliverable.map((item) => <span key={item.slug} className="qb-alert"><CircleAlert size={15} /> {item.name} kan kun afhentes</span>)}
-              {noZone && <span className="qb-alert"><CircleAlert size={15} /> Vi leverer ikke til {postalCode}</span>}
-              {delivery && postalReady && !zone && zones.length === 0 && <span className="muted">Leveringspris aftales</span>}
+              {noZone && <span className="qb-alert"><CircleAlert size={15} /> Ring til os om levering til {postalCode}</span>}
             </>
           )}
         </div>

@@ -1,10 +1,14 @@
 "use client"
 
 import { Check } from "lucide-react"
+import { company } from "@/lib/company"
 import { FormEvent, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { checkDiscountCode, createOrder } from "@/app/actions/bookings"
+import type { PriceSettings } from "@/lib/price-settings"
+import { billedDays } from "@/lib/rental-price"
+import { FreeDaysTip } from "@/components/price-ladder"
 import { DateRangeField } from "@/components/date-range-field"
 import { addDays, bookingHref, dayCount, formatPeriod, isFree, nextFreeStart } from "@/lib/availability-rules"
 import { isValidDateString, MAX_ORDER_LINES, rangesOverlap, rentalDays } from "@/lib/booking-rules"
@@ -25,6 +29,7 @@ type Props = {
   today: string
   customerPercent: number
   signedIn: boolean
+  settings: PriceSettings
   initialSlugs: string[]
   initialStart: string
   initialEnd: string
@@ -35,7 +40,7 @@ type Props = {
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
 
-export function OrderForm({ machines, zones, today, customerPercent, signedIn, initialSlugs, initialStart, initialEnd, initialDelivery, initialPostalCode, defaults }: Props) {
+export function OrderForm({ machines, zones, today, customerPercent, signedIn, settings, initialSlugs, initialStart, initialEnd, initialDelivery, initialPostalCode, defaults }: Props) {
   const router = useRouter()
   const bySlug = useMemo(() => new Map(machines.map((item) => [item.slug, item])), [machines])
 
@@ -52,7 +57,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
   const [accepted, setAccepted] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
-  const [done, setDone] = useState<{ orderNumber: number | null; total: number } | null>(null)
+  const [done, setDone] = useState<{ id: string; orderNumber: number | null; total: number } | null>(null)
 
   const periodOf = (line: Line) => line.ownPeriod ? { startDate: line.startDate, endDate: line.endDate } : { startDate, endDate }
   const validPeriod = (period: { startDate: string; endDate: string }) => isValidDateString(period.startDate) && isValidDateString(period.endDate) && period.endDate >= period.startDate && period.startDate >= today
@@ -77,12 +82,11 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
   })
 
   const postalReady = /^\d{4}$/.test(postalCode)
-  const zone = delivery && postalReady ? findDeliveryZone(zones, postalCode) : null
-  const noZone = delivery && postalReady && !zone && zones.length > 0
-  const priceAgreed = delivery && postalReady && !zone && zones.length === 0
+  const zone = delivery && postalReady ? findDeliveryZone(zones, postalCode, settings) : null
+  const noZone = delivery && postalReady && !zone
 
   const quote = calculateOrder({
-    lines: checked.map((entry) => ({ days: entry.days, dailyPrice: entry.machine.dailyPrice, machineDeposit: entry.machine.deposit, accessories: entry.chosen.map((item) => ({ dailyPrice: item.dailyPrice, deposit: item.deposit, quantity: item.quantity })) })),
+    lines: checked.map((entry) => ({ days: entry.days, billedDays: entry.valid ? billedDays(entry.period.startDate, entry.period.endDate, settings) : 0, dailyPrice: entry.machine.dailyPrice, machineDeposit: entry.machine.deposit, accessories: entry.chosen.map((item) => ({ dailyPrice: item.dailyPrice, deposit: item.deposit, quantity: item.quantity })) })),
     delivery,
     zone,
     customerPercent,
@@ -96,7 +100,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
     checked.some((entry) => entry.booked) && "En maskine er optaget i den valgte periode",
     checked.some((entry) => entry.duplicate) && "Den samme maskine er valgt to gange i overlappende perioder",
     checked.some((entry) => entry.notDeliverable) && "En maskine kan ikke leveres",
-    noZone && "Vi leverer ikke til postnummeret",
+    noZone && "Ring til os om levering til det postnummer",
   ].filter(Boolean) as string[]
 
   useEffect(() => { if (done) window.scrollTo({ top: 0, behavior: "instant" }) }, [done])
@@ -150,7 +154,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
         discountCode: code?.code ?? "",
         acceptTerms: accepted,
       })
-      if (result.ok) { setDone({ orderNumber: result.orderNumber, total: result.total }); router.refresh() }
+      if (result.ok) { setDone({ id: result.id, orderNumber: result.orderNumber, total: result.total }); router.refresh() }
       else if (result.unauthorized) router.push("/sign-in?next=/booking")
       else setError(result.error)
     } catch {
@@ -166,8 +170,8 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
         <span className="order-done-mark" aria-hidden><Check size={28} /></span>
         <h1>Tak. Vi har modtaget din booking.</h1>
         <p className="order-done-number">{formatOrderNumber(done.orderNumber)}</p>
-        <p>Samlet pris {formatKr(withVat(done.total))} inkl. moms. Maskinen er reserveret til dig, og vi kontakter dig med en bekræftelse. {signedIn ? "Du kan følge status under Min konto." : "Gem bookingnummeret, hvis du får brug for at ringe til os."}</p>
-        <div className="order-done-actions">{signedIn && <Link href="/min-konto" className="button button-dark">Se mine bookinger</Link>}<Link href="/maskiner" className="text-link">Se flere maskiner</Link></div>
+        <p>Samlet pris {formatKr(withVat(done.total))} inkl. moms. Maskinen er reserveret til dig, og vi kontakter dig med en bekræftelse. Du kan selv forlænge, aflevere før tid eller afbestille på din bookingside.</p>
+        <div className="order-done-actions"><Link href={`/b/${done.id}`} className="button button-dark">Se og ret din booking</Link><Link href="/maskiner" className="text-link">Se flere maskiner</Link></div>
       </section>
     )
   }
@@ -198,6 +202,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
         <section className="order-step">
           <header><span className="step-number">2</span><h2>Hvornår?</h2></header>
           <DateRangeField start={startDate} end={endDate} today={today} bookedRanges={sharedBooked} onChange={(from, to) => { setStartDate(from); setEndDate(to); setError("") }} />
+          {lines.length > 0 && sharedValid && <FreeDaysTip start={startDate} end={endDate} settings={settings} isFree={(until) => isFree(sharedBooked, startDate, until)} onUse={setEndDate} />}
           {checked.map(({ line, machine, period, valid, days, booked, duplicate, chosen, notDeliverable }, index) => (
             <article className={`order-line${booked || duplicate || notDeliverable ? " has-error" : ""}`} key={line.key}>
               <div className="order-line-head">
@@ -251,8 +256,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
                 <label>Postnummer<input required inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="postal-code" value={postalCode} onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))} /></label>
               </div>
               {zone && <p className="muted">Levering, {zone.name}: <strong>{formatKr(withVat(quote.deliveryFee))} inkl. moms</strong>. Vi kører ud og henter igen, samme pris uanset antal maskiner.</p>}
-              {noZone && <p className="form-error" role="alert">Vi leverer desværre ikke til det postnummer. Kontakt os, eller vælg afhentning.</p>}
-              {priceAgreed && <p className="muted">Leveringsprisen aftales, når vi bekræfter bookingen.</p>}
+              {noZone && <p className="form-error" role="alert">Leveringen kan ikke regnes ud til det postnummer. Ring til os på {company.phone}, eller hent selv.</p>}
             </>
           )}
         </section>
@@ -278,13 +282,14 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
         {checked.length === 0 ? <p className="muted">Tilføj maskiner for at se prisen.</p> : (
           <div className="summary-lines">
             {checked.map((entry, index) => (
-              <div className="summary-row" key={entry.line.key}><span>{entry.machine.name}{entry.valid ? <small>{dayCount(entry.days)}{entry.chosen.length ? ` · ${entry.chosen.length} tilbehør` : ""}</small> : <small>Mangler periode</small>}</span><span>{formatKr(quote.lines[index].subtotal)}</span></div>
+              <div className="summary-row" key={entry.line.key}><span>{entry.machine.name}{entry.valid ? <small>{dayCount(entry.days)}{entry.chosen.length ? ` · ${entry.chosen.length} tilbehør` : ""}</small> : <small>Mangler periode</small>}</span><span>{formatKr(quote.lines[index].subtotal + quote.lines[index].saved)}</span></div>
             ))}
           </div>
         )}
         <div className="summary-totals">
-          <div className="summary-row"><span>Leje</span><span>{formatKr(quote.subtotal)}</span></div>
-          {delivery && <div className="summary-row"><span>Levering og afhentning</span><span>{zone ? formatKr(quote.deliveryFee) : priceAgreed ? "Aftales" : "–"}</span></div>}
+          <div className="summary-row"><span>Leje</span><span>{formatKr(quote.subtotal + quote.saved)}</span></div>
+          {quote.saved > 0 && <div className="summary-row discount"><span>Rabat for længere leje</span><span>−{formatKr(quote.saved)}</span></div>}
+          {delivery && <div className="summary-row"><span>Levering og afhentning</span><span>{zone ? formatKr(quote.deliveryFee) : "–"}</span></div>}
           {quote.discount > 0 && <div className="summary-row discount"><span>Rabat<small>{quote.discountLabel}</small></span><span>−{formatKr(quote.discount)}</span></div>}
           <div className="summary-row"><span>I alt ekskl. moms</span><span>{formatKr(quote.total)}</span></div>
           <div className="summary-row"><span>Moms 25 %</span><span>{formatKr(withVat(quote.total) - quote.total)}</span></div>
@@ -309,7 +314,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
         <label className="check"><input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> <span>Jeg accepterer <Link href="/handelsbetingelser" target="_blank" className="text-link">handelsbetingelserne</Link> og <Link href="/privatlivspolitik" target="_blank" className="text-link">privatlivspolitikken</Link>.</span></label>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="button button-orange order-submit" disabled={pending}>{pending ? "Sender booking…" : "Send booking"}</button>
-        <p className="muted small-print">Bookingen er bindende, når vi har bekræftet den på e-mail.</p>
+        <p className="muted small-print">Intet betales nu. Bookingen er bindende, når vi har bekræftet den.</p>
       </aside>
 
       <div className="order-bar">

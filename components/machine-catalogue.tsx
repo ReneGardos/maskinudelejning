@@ -7,11 +7,13 @@ import { addDays, bookingHref, daysBetween, formatShortDate, isFree, nextFreeSta
 import { formatKr, withVat } from "@/lib/pricing"
 import { DateRangeField } from "@/components/date-range-field"
 import { DayPrice } from "@/components/price"
+import type { PriceSettings } from "@/lib/price-settings"
+import { billedDays } from "@/lib/rental-price"
 import type { CatalogMachine } from "@/lib/catalog"
 
 type Sort = "category" | "price-asc" | "price-desc"
 
-export function MachineCatalogue({ machines, today, initialStart, initialEnd, initialQuery }: { machines: CatalogMachine[]; today: string; initialStart: string; initialEnd: string; initialQuery: string }) {
+export function MachineCatalogue({ machines, today, settings, initialStart, initialEnd, initialQuery }: { machines: CatalogMachine[]; today: string; settings: PriceSettings; initialStart: string; initialEnd: string; initialQuery: string }) {
   const [query, setQuery] = useState(initialQuery)
   const [category, setCategory] = useState("")
   const [sort, setSort] = useState<Sort>("category")
@@ -109,7 +111,7 @@ export function MachineCatalogue({ machines, today, initialStart, initialEnd, in
                   <div className="machine-bottom">
                     <div>
                       <DayPrice amount={item.dailyPrice} />
-                      {validPeriod && <small className="period-price">{days} {days === 1 ? "dag" : "dage"}: {formatKr(withVat(days * item.dailyPrice))} inkl. moms</small>}
+                      <small className="period-price">{validPeriod ? <>{days} {days === 1 ? "dag" : "dage"}: {formatKr(withVat(Math.round(billedDays(start, end, settings) * item.dailyPrice)))} inkl. moms</> : <>1 uge: {formatKr(withVat(Math.round(settings.weekDays * item.dailyPrice)))} inkl. moms</>}</small>
                     </div>
                     {free === false
                       ? <Link href={detailHref} className="button button-light">Se ledighed</Link>

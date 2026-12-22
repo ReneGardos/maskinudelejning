@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight, Phone, Plus, Truck, X } from "lucide-react"
 import { createBlock, createManualBooking, removeBlock, updateOrderStatus } from "@/app/actions/bookings"
 import { DateRangeField } from "@/components/date-range-field"
 import { addDays, dayCount, daysBetween, formatDay, formatPeriod, freeDaysFrom, isFree } from "@/lib/availability-rules"
+import type { PriceSettings } from "@/lib/price-settings"
+import { billedDays } from "@/lib/rental-price"
 import type { ActionResult } from "@/lib/action-result"
 import { formatKr, formatOrderNumber, withVat } from "@/lib/pricing"
 
@@ -24,7 +26,7 @@ const monday = (day: string) => addDays(day, -((weekday(day) + 6) % 7))
 
 type Draft = { machineSlug: string; startDate: string; endDate: string }
 
-function NewEntry({ draft, machines, entries, today, onDone }: { draft: Draft; machines: CalendarMachine[]; entries: CalendarEntry[]; today: string; onDone: (message: string) => void }) {
+function NewEntry({ draft, machines, entries, today, settings, onDone }: { settings: PriceSettings; draft: Draft; machines: CalendarMachine[]; entries: CalendarEntry[]; today: string; onDone: (message: string) => void }) {
   const [kind, setKind] = useState<"booking" | "block">("booking")
   const [slug, setSlug] = useState(draft.machineSlug)
   const [start, setStart] = useState(draft.startDate)
@@ -71,7 +73,7 @@ function NewEntry({ draft, machines, entries, today, onDone }: { draft: Draft; m
           {canDeliver && <label className="check-row"><input type="checkbox" checked={delivery} onChange={(event) => setDelivery(event.target.checked)} /> Skal leveres</label>}
           {delivery && canDeliver && <div className="form-row"><label>Adresse<input name="deliveryAddress" required minLength={3} maxLength={200} /></label><label>Postnummer<input name="deliveryPostalCode" required inputMode="numeric" pattern="\d{4}" maxLength={4} /></label></div>}
           <label>Note (valgfri)<input name="notes" maxLength={1000} /></label>
-          {machine && start && end && free && <p className="muted">{dayCount(daysBetween(start, end))}: {formatKr(withVat(daysBetween(start, end) * machine.dailyPrice))} inkl. moms{delivery && canDeliver ? " plus levering" : ""}</p>}
+          {machine && start && end && free && <p className="muted">{dayCount(daysBetween(start, end))}: {formatKr(withVat(Math.round(billedDays(start, end, settings) * machine.dailyPrice)))} inkl. moms{delivery && canDeliver ? " plus levering" : ""}</p>}
         </>
       ) : <label>Årsag<input name="notes" maxLength={200} placeholder="Fx service eller reparation" /></label>}
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -80,7 +82,7 @@ function NewEntry({ draft, machines, entries, today, onDone }: { draft: Draft; m
   )
 }
 
-export function AdminCalendar({ machines, entries, today }: { machines: CalendarMachine[]; entries: CalendarEntry[]; today: string }) {
+export function AdminCalendar({ machines, entries, today, settings }: { settings: PriceSettings; machines: CalendarMachine[]; entries: CalendarEntry[]; today: string }) {
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const [from, setFrom] = useState(() => monday(today))
@@ -158,7 +160,7 @@ export function AdminCalendar({ machines, entries, today }: { machines: Calendar
         {panel && (
           <div className="sheet-body">
             <header className="sheet-head"><h2>{panel.type === "new" ? "Ny i kalenderen" : entry?.block ? "Spærring" : formatOrderNumber(entry?.orderNumber)}</h2><button type="button" className="icon-button" onClick={() => setPanel(null)} aria-label="Luk"><X size={20} /></button></header>
-            {panel.type === "new" && <NewEntry draft={panel.draft} machines={machines} entries={entries} today={today} onDone={done} />}
+            {panel.type === "new" && <NewEntry draft={panel.draft} machines={machines} entries={entries} today={today} settings={settings} onDone={done} />}
             {entry && (
               <div className="cal-detail">
                 <h3>{entry.customerName}{entry.company ? `, ${entry.company}` : ""}</h3>

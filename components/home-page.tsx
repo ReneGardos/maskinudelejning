@@ -4,6 +4,7 @@ import { DayPrice } from "@/components/price"
 import { QuickBooking, type QuickMachine } from "@/components/quick-booking"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
+import type { PriceSettings } from "@/lib/price-settings"
 import type { CatalogMachine } from "@/lib/catalog"
 import { formatKr, withVat, type Zone } from "@/lib/pricing"
 
@@ -16,7 +17,7 @@ const PROJECTS = [
   { label: "Grave ud eller flytte jord", match: /graver|dumper|motorbør/i },
 ]
 
-export default function HomePage({ machines, zones, today }: { machines: CatalogMachine[]; zones: Zone[]; today: string }) {
+export default function HomePage({ machines, zones, today, settings }: { machines: CatalogMachine[]; zones: Zone[]; today: string; settings: PriceSettings }) {
   const quick: QuickMachine[] = machines.map((row) => ({ slug: row.slug, name: row.name, category: row.category, image: row.image, dailyPrice: row.dailyPrice, deliveryAvailable: row.deliveryAvailable, bookedRanges: row.bookedRanges }))
   // Kun opgaver, vi faktisk har en maskine til.
   const projects = PROJECTS.map((project) => ({ ...project, machines: machines.filter((row) => project.match.test(`${row.name} ${row.category}`)) })).filter((project) => project.machines.length > 0)
@@ -31,7 +32,7 @@ export default function HomePage({ machines, zones, today }: { machines: Catalog
         </div>
       </section>
 
-      <section className="h-booking" id="booking"><div className="container"><div className="booking-card"><QuickBooking machines={quick} zones={zones} today={today} /></div></div></section>
+      <section className="h-booking" id="booking"><div className="container"><div className="booking-card"><QuickBooking machines={quick} zones={zones} today={today} settings={settings} /></div></div></section>
 
       <section className="h-section" id="maskiner">
         <div className="container">
@@ -69,7 +70,7 @@ export default function HomePage({ machines, zones, today }: { machines: Catalog
           <ol className="h-steps">
             <li><Search size={24} aria-hidden /><h3>Find din maskine</h3><p>Søg på maskinen, eller vælg opgaven.</p></li>
             <li><CalendarDays size={24} aria-hidden /><h3>Vælg dato og book</h3><p>Kalenderen viser, hvornår maskinen er ledig. Du behøver ikke oprette en konto.</p></li>
-            <li><Truck size={24} aria-hidden /><h3>Hent eller få leveret</h3><p>Vi bekræfter bookingen og gør maskinen klar.</p></li>
+            <li><Truck size={24} aria-hidden /><h3>Hent eller få leveret</h3><p>Vi gør maskinen klar. Bliver du færdig før tid, melder du den af og betaler for færre dage.</p></li>
           </ol>
         </div>
       </section>
@@ -78,9 +79,10 @@ export default function HomePage({ machines, zones, today }: { machines: Catalog
         <div className="container h-about">
           <div><h2>Ordentligt materiel. <em>Ordentlig service.</em></h2><p>Du får en maskine, der er tjekket, en pris uden overraskelser og et lokalt team, der tager telefonen.</p><Link href="/booking" className="button button-dark">Ny booking <ArrowRight size={17} aria-hidden /></Link></div>
           <dl>
-            <div><dt>Priser</dt><dd>Leje, levering og depositum vises, før du booker. Både med og uden moms.</dd></div>
-            <div><dt>Afbestilling</dt><dd>Gratis til og med dagen før, lejen starter.</dd></div>
-            <div><dt>Erhverv</dt><dd>Skriv firmanavn på bookingen. Med en konto kan du få fast kunderabat.</dd></div>
+            <div><dt>Hele prisen fra start</dt><dd>Leje, levering og depositum vises, før du booker. Intet miljøtillæg og intet bookinggebyr.</dd></div>
+            <div><dt>Billigere, når du lejer længere</dt><dd>En uge koster {String(settings.weekDays).replace(".", ",")} dagspriser, og en måned koster {String(settings.monthDays).replace(".", ",")}. Rabatten kommer af sig selv.</dd></div>
+            <div><dt>Planen må gerne ændre sig</dt><dd>Forlæng, aflever før tid, eller afbestil gratis indtil dagen før. Det klarer du selv online, hele døgnet.</dd></div>
+            <div><dt>Ingen konto</dt><dd>Navn, mail og telefon er nok, både for private og firmaer.</dd></div>
           </dl>
         </div>
       </section>

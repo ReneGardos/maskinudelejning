@@ -3,17 +3,20 @@
 import { db } from "@/lib/db"
 import { accessory, booking, bookingItem, bookingOrder, customerDiscount, deliveryZone, discountCode, machine } from "@/lib/db/schema"
 import { getSessionUser, requireAdmin, requireUser } from "@/lib/session"
-import { BLOCK_USER_ID, BOOKING_STATUSES, type BookingStatus, PHONE_USER_ID, canCancelOrder, normalizeCode, parseOrderInput, rentalDays, todayInDenmark } from "@/lib/booking-rules"
+import { BLOCK_USER_ID, BOOKING_STATUSES, type BookingStatus, PHONE_USER_ID, canCancelOrder, isValidDateString, MAX_RENTAL_DAYS, normalizeCode, parseOrderInput, rentalDays, todayInDenmark } from "@/lib/booking-rules"
 import { parseBlockInput, parseManualBookingInput } from "@/lib/admin-rules"
 import { type ActionResult, errorCode } from "@/lib/action-result"
 import { calculateOrder, type DiscountCodeRule, evaluateDiscountCode, findDeliveryZone } from "@/lib/pricing"
-import { type OrderMail, sendOrderCancelledByCustomer, sendOrderReceived, sendOrderStatusChanged } from "@/lib/email"
+import { billedDays } from "@/lib/rental-price"
+import { getPriceSettings } from "@/lib/settings"
+import { type OrderMail, sendOrderCancelledByCustomer, sendOrderChanged, sendOrderReceived, sendOrderStatusChanged } from "@/lib/email"
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { randomUUID } from "crypto"
 import { and, desc, eq, gte, inArray, isNull, like, lt, lte, ne, or, sql, type SQL } from "drizzle-orm"
 
 const CODE_USED_UP = "CODE_USED_UP"
+const CHANGED_MEANWHILE = "CHANGED_MEANWHILE"
 const GUEST_PREFIX = "gaest-"
 const MAX_OPEN_GUEST_ORDERS = 3
 const MAX_GUEST_ORDERS_PER_HOUR = 20
@@ -72,7 +75,7 @@ export async function checkDiscountCode(raw: string): Promise<ActionResult<{ rul
   return { ok: true, rule: toRule(row) }
 }
 
-export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNumber: number | null; total: number }>> {
+export async function createOrder(raw: unknown): Promise<ActionResult<{ id: string; orderNumber: number | null; total: number }>> {
   // Man kan booke uden konto. Gæster får deres eget id, så bookingen aldrig kan ses af andre.
   const user = await getSessionUser()
   const userId = user?.id ?? `${GUEST_PREFIX}${randomUUID()}`
@@ -100,6 +103,7 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
   const missing = slugs.find((slug) => !bySlug.has(slug))
   if (missing) return { ok: false, error: "En af maskinerne findes ikke længere. Opdater siden og prøv igen." }
 
+  const settings = await getPriceSettings()
   const delivery = input.deliveryType === "delivery"
   if (delivery) {
     const notDeliverable = machines.find((row) => !row.deliveryAvailable)
@@ -108,9 +112,8 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
   let zone = null
   if (delivery) {
     const zones = await db.select().from(deliveryZone).where(eq(deliveryZone.active, true))
-    zone = findDeliveryZone(zones, input.deliveryPostalCode ?? "")
-    // Er der slet ingen leveringszoner sat op, tages levering imod, og prisen aftales ved bekræftelsen.
-    if (!zone && zones.length > 0) return { ok: false, error: "Vi leverer desværre ikke til det postnummer. Kontakt os, eller vælg afhentning." }
+    zone = findDeliveryZone(zones, input.deliveryPostalCode ?? "", settings)
+    if (!zone) return { ok: false, error: "Vi kan ikke regne leveringen ud til det postnummer. Ring til os, eller vælg at hente selv." }
   }
 
   const accessoryIds = Array.from(new Set(input.lines.flatMap((line) => line.accessories.map((item) => item.id))))
@@ -142,7 +145,7 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
 
   const today = todayInDenmark()
   const quote = calculateOrder({
-    lines: lines.map((line) => ({ days: line.days, dailyPrice: line.machine.dailyPrice, machineDeposit: line.machine.deposit, accessories: line.chosen.map(({ row, quantity }) => ({ dailyPrice: row.dailyPrice, deposit: row.deposit, quantity })) })),
+    lines: lines.map((line) => ({ days: line.days, billedDays: billedDays(line.startDate, line.endDate, settings), dailyPrice: line.machine.dailyPrice, machineDeposit: line.machine.deposit, accessories: line.chosen.map(({ row, quantity }) => ({ dailyPrice: row.dailyPrice, deposit: row.deposit, quantity })) })),
     delivery,
     zone,
     customerPercent: (user ? await getCustomerPercent(user.id) : 0),
@@ -227,7 +230,22 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
   // Mails sendes efter svaret er givet, så de aldrig kan vælte eller forsinke en booking.
   after(() => sendOrderReceived(mail))
   refresh(slugs)
-  return { ok: true, orderNumber: created.orderNumber, total: created.total }
+  return { ok: true, id: created.id, orderNumber: created.orderNumber, total: created.total }
+}
+
+async function cancelOrder(order: OrderWithLines): Promise<ActionResult> {
+  if (order.status === "cancelled") return { ok: true }
+  if (!canCancelOrder(order.lines)) return { ok: false, error: "Bookingen kan ikke længere afbestilles online. Ring til os." }
+  const now = new Date()
+  await db.transaction(async (tx) => {
+    await tx.update(bookingOrder).set({ status: "cancelled", updatedAt: now }).where(eq(bookingOrder.id, order.id))
+    await tx.update(booking).set({ status: "cancelled", updatedAt: now }).where(eq(booking.orderId, order.id))
+  })
+  const mail = toMail(order)
+  after(() => sendOrderCancelledByCustomer(mail))
+  refresh(order.lines.map((line) => line.machineSlug))
+  revalidatePath(`/b/${order.id}`)
+  return { ok: true }
 }
 
 /** Kunden annullerer selv hele sin booking (indtil dagen før første maskine starter). */
@@ -235,20 +253,68 @@ export async function cancelMyOrder(orderId: string): Promise<ActionResult> {
   let user
   try { user = await requireUser() } catch { return { ok: false, error: "Du skal logge ind.", unauthorized: true } }
   if (typeof orderId !== "string" || !orderId) return { ok: false, error: "Ugyldig booking" }
-
   const [order] = await loadOrders(and(eq(bookingOrder.id, orderId), eq(bookingOrder.userId, user.id)))
-  if (!order) return { ok: false, error: "Bookingen findes ikke" }
-  if (order.status === "cancelled") return { ok: true }
-  if (!canCancelOrder(order.lines)) return { ok: false, error: "Bookingen kan ikke længere annulleres online. Kontakt os på telefon." }
+  return order ? cancelOrder(order) : { ok: false, error: "Bookingen findes ikke" }
+}
 
-  const now = new Date()
-  await db.transaction(async (tx) => {
-    await tx.update(bookingOrder).set({ status: "cancelled", updatedAt: now }).where(and(eq(bookingOrder.id, orderId), eq(bookingOrder.userId, user.id)))
-    await tx.update(booking).set({ status: "cancelled", updatedAt: now }).where(and(eq(booking.orderId, orderId), eq(booking.userId, user.id)))
-  })
-  const mail = toMail(order)
-  after(() => sendOrderCancelledByCustomer(mail))
-  refresh(order.lines.map((line) => line.machineSlug))
+// ---- Kundens egen side: /b/<id> ----
+// Id'et er en tilfældig UUID, som kun kunden får (på kvitteringen og i mailen). Kender man linket, kan man rette bookingen uden konto.
+
+const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+async function orderByLink(id: unknown) {
+  if (typeof id !== "string" || !ORDER_ID.test(id)) return null
+  const [order] = await loadOrders(eq(bookingOrder.id, id))
+  return order ?? null
+}
+
+export async function cancelOrderByLink(id: string): Promise<ActionResult> {
+  const order = await orderByLink(id)
+  return order ? cancelOrder(order) : { ok: false, error: "Bookingen findes ikke" }
+}
+
+/** Forlæng lejen, eller aflever før tid. Prisen følger med, og databasen sikrer, at maskinen er ledig. */
+export async function changeEndDate(input: { orderId: string; lineId: string; endDate: string }): Promise<ActionResult> {
+  const order = await orderByLink(input?.orderId)
+  const line = order?.lines.find((item) => item.id === input.lineId)
+  if (!order || !line) return { ok: false, error: "Bookingen findes ikke" }
+  const today = todayInDenmark()
+  const endDate = typeof input.endDate === "string" ? input.endDate : ""
+  if (line.status === "cancelled") return { ok: false, error: "Bookingen er afbestilt" }
+  if (line.endDate < today) return { ok: false, error: "Lejen er slut. Ring til os, hvis du stadig har maskinen." }
+  if (!isValidDateString(endDate) || endDate < line.startDate || endDate < today) return { ok: false, error: "Vælg en gyldig slutdato" }
+  if (rentalDays(line.startDate, endDate) > MAX_RENTAL_DAYS) return { ok: false, error: `Du kan højst leje i ${MAX_RENTAL_DAYS} dage online. Ring til os ved længere leje.` }
+  if (endDate === line.endDate) return { ok: true }
+
+  const settings = await getPriceSettings()
+  const [current] = await db.select({ dailyPrice: machine.dailyPrice }).from(machine).where(eq(machine.slug, line.machineSlug)).limit(1)
+  if (!current) return { ok: false, error: "Maskinen findes ikke længere. Ring til os." }
+  const perDay = current.dailyPrice + line.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  const price = (until: string) => Math.round(billedDays(line.startDate, until, settings) * perDay)
+  const code = order.discountCodeId ? (await db.select({ kind: discountCode.kind }).from(discountCode).where(eq(discountCode.id, order.discountCodeId)).limit(1))[0] : undefined
+
+  try {
+    await db.transaction(async (tx) => {
+      const now = new Date()
+      // Lås ordren og tjek, at slutdatoen ikke er ændret imens, så to samtidige ændringer ikke regner på gamle tal.
+      const [fresh] = await tx.select().from(bookingOrder).where(eq(bookingOrder.id, order.id)).for("update")
+      // Kun forskellen lægges til eller trækkes fra, så den pris, kunden fik ved bookingen, stadig gælder.
+      const total = Math.max(0, line.total + price(endDate) - price(line.endDate))
+      const changed = await tx.update(booking).set({ endDate, total, updatedAt: now }).where(and(eq(booking.id, line.id), eq(booking.endDate, line.endDate), ne(booking.status, "cancelled"))).returning({ id: booking.id })
+      if (!changed.length) throw new Error(CHANGED_MEANWHILE)
+      const subtotal = fresh.subtotal + total - line.total
+      const discountAmount = Math.min(subtotal, code?.kind === "amount" ? fresh.discountAmount : fresh.subtotal > 0 ? Math.round((fresh.discountAmount / fresh.subtotal) * subtotal) : 0)
+      await tx.update(bookingOrder).set({ subtotal, discountAmount, total: subtotal - discountAmount + fresh.deliveryFee, updatedAt: now }).where(eq(bookingOrder.id, order.id))
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message === CHANGED_MEANWHILE) return { ok: false, error: "Bookingen er lige blevet ændret. Opdater siden, og prøv igen." }
+    if (errorCode(error) === "23P01") return { ok: false, error: "Maskinen er booket af en anden i de dage. Vælg en tidligere slutdato." }
+    throw error
+  }
+  const updated = await orderByLink(order.id)
+  if (updated) { const mail = toMail(updated); after(() => sendOrderChanged(mail)) }
+  refresh([line.machineSlug])
+  revalidatePath(`/b/${order.id}`)
   return { ok: true }
 }
 
@@ -301,13 +367,15 @@ export async function createManualBooking(raw: unknown): Promise<ActionResult> {
 
   const [selected] = await db.select().from(machine).where(eq(machine.slug, input.machineSlug)).limit(1)
   if (!selected) return { ok: false, error: "Maskinen findes ikke" }
+  const settings = await getPriceSettings()
   let zone = null
   if (input.delivery) {
     if (!selected.deliveryAvailable) return { ok: false, error: `${selected.name} kan ikke leveres.` }
-    zone = findDeliveryZone(await db.select().from(deliveryZone).where(eq(deliveryZone.active, true)), input.deliveryPostalCode ?? "")
+    zone = findDeliveryZone(await db.select().from(deliveryZone).where(eq(deliveryZone.active, true)), input.deliveryPostalCode ?? "", settings)
+    if (!zone) return { ok: false, error: "Leveringen kan ikke regnes ud til det postnummer. Opret en fast pris under Priser." }
   }
   const quote = calculateOrder({
-    lines: [{ days: rentalDays(input.startDate, input.endDate), dailyPrice: selected.dailyPrice, machineDeposit: selected.deposit, accessories: [] }],
+    lines: [{ days: rentalDays(input.startDate, input.endDate), billedDays: billedDays(input.startDate, input.endDate, settings), dailyPrice: selected.dailyPrice, machineDeposit: selected.deposit, accessories: [] }],
     delivery: input.delivery, zone, customerPercent: 0, code: null, today: todayInDenmark(),
   })
   const shared = {

@@ -1,6 +1,6 @@
 // Fælles regler for bookinger. Bruges både på serveren (som sandhed) og i formularen (til visning).
 
-export const MAX_RENTAL_DAYS = 90
+export const MAX_RENTAL_DAYS = 180
 export const BOOKING_STATUSES = ["pending", "confirmed", "cancelled"] as const
 export type BookingStatus = (typeof BOOKING_STATUSES)[number]
 

@@ -29,7 +29,7 @@ export function isBookedDay(ranges: Range[], day: string) {
   return ranges.some((range) => range.startDate <= day && range.endDate >= day)
 }
 
-/** Hurtige periodevalg ud fra i dag: i morgen, kommende weekend og en uge. */
+/** Hurtige periodevalg ud fra i dag: i morgen, kommende weekend, en uge og en måned. */
 export function periodPresets(today: string) {
   const tomorrow = addDays(today, 1)
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() // 0 = søndag
@@ -39,6 +39,7 @@ export function periodPresets(today: string) {
     { label: "I morgen", start: tomorrow, end: tomorrow },
     { label: "Weekend", start: saturday, end: addDays(saturday, 1) },
     { label: "1 uge", start: tomorrow, end: addDays(tomorrow, 6) },
+    { label: "1 måned", start: tomorrow, end: addDays(tomorrow, 29) },
   ]
 }
 

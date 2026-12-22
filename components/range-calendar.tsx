@@ -23,17 +23,19 @@ type Props = {
   today: string
   bookedRanges?: Range[]
   onChange: (start: string, end: string) => void
+  /** Lejen er i gang: startdagen ligger fast, og kun slutdagen kan ændres. */
+  fixedStart?: boolean
 }
 
 /**
  * Kalender til lejeperioder. Første tryk vælger startdagen, andet tryk slutdagen.
  * Optagede dage kan ikke vælges, og en periode kan ikke gå hen over dem.
  */
-export function RangeCalendar({ start, end, today, bookedRanges = [], onChange }: Props) {
+export function RangeCalendar({ start, end, today, bookedRanges = [], onChange, fixedStart = false }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const [thisYear, thisMonth] = today.split("-").map(Number)
   const monthsFromToday = (value: string) => { const [y, m] = value.split("-").map(Number); return (y - thisYear) * 12 + m - thisMonth }
-  const [offset, setOffset] = useState(() => (start && start >= today ? Math.min(MAX_MONTHS_AHEAD - 1, monthsFromToday(start)) : 0))
+  const [offset, setOffset] = useState(() => { const first = fixedStart ? end : start; return first && first >= today ? Math.min(MAX_MONTHS_AHEAD - 1, monthsFromToday(first)) : 0 })
   // Når anchor er sat, mangler kunden at vælge slutdagen.
   const [anchor, setAnchor] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
@@ -45,7 +47,7 @@ export function RangeCalendar({ start, end, today, bookedRanges = [], onChange }
     setSeenStart(start)
     if (start && start >= today) {
       const wanted = monthsFromToday(start)
-      if (wanted < offset || wanted > offset + 1) setOffset(Math.min(MAX_MONTHS_AHEAD - 1, wanted))
+      if (wanted !== offset) setOffset(Math.min(MAX_MONTHS_AHEAD - 1, wanted))
     }
   }
 
@@ -55,7 +57,14 @@ export function RangeCalendar({ start, end, today, bookedRanges = [], onChange }
   })
 
   function pick(day: string) {
+    // Trykker kunden selv i kalenderen, bliver den stående på samme måned.
+    if (!fixedStart && !(anchor && anchor === start && day > anchor && isFree(bookedRanges, anchor, day))) setSeenStart(day)
     setNotice("")
+    if (fixedStart) {
+      if (isFree(bookedRanges, start, day)) onChange(start, day)
+      else setNotice("Maskinen er booket af en anden inden den dag. Vælg en tidligere slutdag.")
+      return
+    }
     // anchor gælder kun, så længe perioden stadig er den, kunden er i gang med (den kan ændres udefra med genveje).
     if (anchor && anchor === start && day > anchor) {
       if (isFree(bookedRanges, anchor, day)) { onChange(anchor, day); setAnchor(null); return }
@@ -85,7 +94,7 @@ export function RangeCalendar({ start, end, today, bookedRanges = [], onChange }
     <div className="rc" ref={root} onKeyDown={onKeyDown} onMouseLeave={() => setHover(null)}>
       <div className="rc-nav">
         <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Forrige måned"><ChevronLeft size={20} /></button>
-        <span aria-live="polite">{!start ? "Vælg startdag" : choosingEnd ? "Vælg slutdag, eller behold én dag" : "Tryk på en dag for at ændre"}</span>
+        <span aria-live="polite">{fixedStart ? "Vælg ny slutdag" : !start ? "Vælg startdag" : choosingEnd ? "Vælg slutdag, eller behold én dag" : "Tryk på en dag for at ændre"}</span>
         <button type="button" onClick={() => setOffset(offset + 1)} disabled={offset >= MAX_MONTHS_AHEAD - 1} aria-label="Næste måned"><ChevronRight size={20} /></button>
       </div>
       <div className="rc-months">
@@ -96,7 +105,7 @@ export function RangeCalendar({ start, end, today, bookedRanges = [], onChange }
               {WEEKDAYS.map((name) => <span className="rc-weekday" key={name} aria-hidden>{name}</span>)}
               {monthGrid(year, month).map((day, index) => {
                 if (!day) return <span key={`tom-${index}`} />
-                const past = day < today
+                const past = day < today || (fixedStart && day < start)
                 const booked = isBookedDay(bookedRanges, day)
                 const inRange = Boolean(start) && day >= start && day <= previewEnd
                 const className = ["rc-day", past && "past", !past && booked && "booked", inRange && "in", inRange && day === start && "first", inRange && day === previewEnd && "last", day === today && "today"].filter(Boolean).join(" ")

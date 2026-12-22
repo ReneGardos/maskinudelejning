@@ -19,7 +19,7 @@ type SearchParams = Promise<{ start?: string; end?: string; q?: string }>
 
 export default async function MachinesPage({ searchParams }: { searchParams: SearchParams }) {
   const { start, end, q } = await searchParams
-  const { machines, today } = await getCatalog()
+  const { machines, today, settings } = await getCatalog()
   // Ugyldige datoer ignoreres, så kataloget altid kan vises. Ledighed beregnes i browseren ud fra de optagede perioder.
   const valid = start && end && isValidDateString(start) && isValidDateString(end) && end >= start && start >= today
 
@@ -27,7 +27,7 @@ export default async function MachinesPage({ searchParams }: { searchParams: Sea
     <main className="site-shell">
       <SiteHeader />
       <section className="page-head"><div className="container"><h1>Maskiner til leje</h1><p>Vælg din periode, så ser du, hvad der er ledigt, og hvad det koster.</p></div></section>
-      <section className="catalogue-page"><div className="container"><MachineCatalogue machines={machines} today={today} initialStart={valid ? start : ""} initialEnd={valid ? end : ""} initialQuery={(q ?? "").slice(0, 100)} /></div></section>
+      <section className="catalogue-page"><div className="container"><MachineCatalogue machines={machines} today={today} settings={settings} initialStart={valid ? start : ""} initialEnd={valid ? end : ""} initialQuery={(q ?? "").slice(0, 100)} /></div></section>
       <SiteFooter />
     </main>
   )

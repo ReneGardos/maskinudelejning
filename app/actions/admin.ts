@@ -8,6 +8,8 @@ import { accessory, customerDiscount, deliveryZone, discountCode, machine, user 
 import { requireAdmin } from "@/lib/session"
 import { parseAccessoryInput, parseCustomerDiscountInput, parseDiscountCodeInput, parseMachineInput, parseZoneInput } from "@/lib/admin-rules"
 import { ensureImageTable, isJpeg, MAX_IMAGE_BYTES } from "@/lib/machine-images"
+import { parsePriceSettings } from "@/lib/price-settings"
+import { storePriceSettings } from "@/lib/settings"
 import { type ActionResult, errorCode } from "@/lib/action-result"
 
 const FORBIDDEN = "Du har ikke adgang til at ændre dette."
@@ -150,4 +152,14 @@ export async function uploadMachineImage(form: FormData): Promise<ActionResult<{
   await ensureImageTable()
   await pool.query('INSERT INTO "machine_image" ("id", "data") VALUES ($1, $2)', [id, bytes])
   return { ok: true, path: `/api/billede/${id}` }
+}
+
+/** Gem reglerne for langtidspriser og levering. Gælder nye bookinger; gamle beholder deres pris. */
+export async function savePriceSettings(raw: unknown): Promise<ActionResult> {
+  try { await requireAdmin() } catch { return { ok: false, error: FORBIDDEN } }
+  let settings
+  try { settings = parsePriceSettings(raw) } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ugyldigt input" } }
+  await storePriceSettings(settings)
+  refreshCatalogue()
+  return { ok: true }
 }

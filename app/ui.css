@@ -304,8 +304,42 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!impo
 .order-done h1{line-height:1.08;font-size:clamp(1.8rem,5vw,2.4rem)}
 .admin-form label,.order-step label{align-content:start}
 .admin-form .form-row{align-items:start}
-.zone-calc{border:1px solid var(--line);border-radius:14px;padding:4px 14px}
-.zone-calc[open]{padding-bottom:14px}
-.zone-calc summary{cursor:pointer;font-weight:600;min-height:44px;align-content:center}
-.zone-calc p{margin:12px 0;font-size:15px}
-.zone-calc-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+/* Langtidspriser */
+.ladder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:24px}
+.ladder>*{display:grid;justify-items:start;gap:1px;padding:14px 16px;border:1px solid #c5ccc8;border-radius:14px;background:#fff;color:var(--ink);font:inherit;text-align:left}
+.ladder button{cursor:pointer}
+.ladder button:hover{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.ladder span{font-weight:600;font-size:15px}
+.ladder strong{font-size:21px;letter-spacing:-.03em;line-height:1.25}
+.ladder small{color:var(--muted);font-size:13px}
+.ladder em{margin-top:6px;font-style:normal;font-weight:600;font-size:13px;color:var(--ok)}
+.ladder>:first-child em{color:var(--muted)}
+.tip{margin:0;padding:10px 14px;border-radius:12px;background:var(--ok-bg);color:#0f5132;font-size:15px}
+.tip .text-link{color:#0f5132;text-decoration:underline}
+@media(max-width:700px){.ladder{grid-template-columns:1fr 1fr}}
+/* Kundens bookingside */
+.bm{max-width:760px;margin:0 auto;display:grid;gap:18px}
+.bm h1{margin:0;font-size:clamp(1.9rem,5vw,2.8rem);line-height:1.08}
+.bm>p{margin:0}
+.bm-number{font-weight:800;color:var(--orange-dark)}
+.bm-line{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:16px;align-items:center}
+.bm-line img{width:72px;height:72px;object-fit:cover;border-radius:12px}
+.bm-line h2{margin:0;font-size:20px}.bm-line p{margin:0}
+.bm-line>strong{font-size:19px}
+.bm .form-actions{flex-wrap:wrap}
+.bm-editor{display:grid;gap:16px;border-top:1px solid var(--line);padding-top:16px}
+.bm-editor-foot{display:grid;gap:10px}.bm-editor-foot p{margin:0}
+.bm-sum{border-top:0;padding-top:0}
+@media(max-width:560px){.bm-line{grid-template-columns:56px minmax(0,1fr)}.bm-line img{width:56px;height:56px}.bm-line>strong{grid-column:2}}
+/* Prisregler i administrationen */
+.price-rules{grid-template-columns:1fr 1fr;align-items:start;gap:16px}
+.price-rules>.form-error,.price-rules>.form-actions{grid-column:1/-1}
+.price-rules .admin-card{display:grid;gap:14px;padding:20px}
+.price-rules .admin-card>h2,.price-rules .admin-card>p{margin:0}
+.price-table{width:100%;border-collapse:collapse;font-size:15px}
+.price-table caption{text-align:left;font-weight:600;padding-bottom:6px}
+.price-table th{text-align:left;font-weight:600;color:var(--muted);font-size:14px}
+.price-table th,.price-table td{padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
+.price-table :is(th,td):not(:first-child){text-align:right;padding-right:0;padding-left:8px}
+@media(max-width:900px){.price-rules{grid-template-columns:1fr}}
+.summary-row>span:last-child{white-space:nowrap;text-align:right}

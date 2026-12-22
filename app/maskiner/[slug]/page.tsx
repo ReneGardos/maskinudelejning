@@ -7,6 +7,7 @@ import { getBookedRanges } from "@/lib/availability"
 import { isValidDateString, todayInDenmark } from "@/lib/booking-rules"
 import { formatKr, withVat } from "@/lib/pricing"
 import { DayPrice } from "@/components/price"
+import { getPriceSettings } from "@/lib/settings"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import type { Metadata } from "next"
@@ -44,10 +45,11 @@ export default async function MachineBookingPage({ params, searchParams }: Props
   const { start, end } = await searchParams
   const item = await getMachine(slug)
   if (!item) notFound()
-  const [bookedRanges, accessories, others] = await Promise.all([
+  const [bookedRanges, accessories, others, settings] = await Promise.all([
     getBookedRanges(item.slug),
     db.select().from(accessory).where(and(eq(accessory.machineId, item.id), eq(accessory.active, true))).orderBy(asc(accessory.name)),
     db.select().from(machine).where(and(eq(machine.active, true), ne(machine.id, item.id))).orderBy(asc(machine.name)),
+    getPriceSettings(),
   ])
   // Samme kategori først, derefter resten.
   const related = [...others.filter((row) => row.category === item.category), ...others.filter((row) => row.category !== item.category)].slice(0, 3)
@@ -103,6 +105,7 @@ export default async function MachineBookingPage({ params, searchParams }: Props
               <li>{item.deposit > 0 ? `Depositum ${formatKr(item.deposit)}, betales tilbage ved aflevering` : "Intet depositum"}</li>
               <li>Gennemgås og klargøres før hver udlejning</li>
               <li>Gratis afbestilling indtil dagen før start</li>
+              <li>Færdig før tid? Meld den af, og betal kun for de dage, du brugte</li>
             </ul>
             {specs.length > 0 && (
               <dl className="spec-table">
@@ -113,10 +116,10 @@ export default async function MachineBookingPage({ params, searchParams }: Props
         </div>
 
         <section className="machine-section">
-          <h2>Vælg periode</h2>
+          <h2>Jo længere, jo billigere pr. dag</h2>
           <MachinePlanner
             slug={item.slug} dailyPrice={item.dailyPrice} deposit={item.deposit} deliveryAvailable={item.deliveryAvailable}
-            bookedRanges={bookedRanges} today={today} initialStart={validPeriod ? start! : ""} initialEnd={validPeriod ? end! : ""}
+            bookedRanges={bookedRanges} today={today} settings={settings} initialStart={validPeriod ? start! : ""} initialEnd={validPeriod ? end! : ""}
             accessories={accessories.map((row) => ({ id: row.id, name: row.name, dailyPrice: row.dailyPrice, deposit: row.deposit }))}
           />
         </section>
