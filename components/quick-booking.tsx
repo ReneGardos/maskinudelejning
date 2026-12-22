@@ -1,10 +1,11 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { ArrowRight, CalendarDays, Check, CircleAlert, Hammer, Layers, Package, Truck, Warehouse, Wrench } from "lucide-react"
-import { addDays, daysBetween, formatShortDate, isFree, nextFreeStart, periodPresets } from "@/lib/availability-rules"
-import { findDeliveryZone, formatKr, type Zone } from "@/lib/pricing"
+import { ArrowRight, Check, CircleAlert, Hammer, Layers, Package, Truck, Warehouse, Wrench } from "lucide-react"
+import { DateRangeField } from "@/components/date-range-field"
+import { addDays, daysBetween, formatShortDate, isFree, nextFreeStart } from "@/lib/availability-rules"
+import { findDeliveryZone, formatKr, withVat, type Zone } from "@/lib/pricing"
 
 export type QuickMachine = { slug: string; name: string; category: string; image: string; dailyPrice: number; deliveryAvailable: boolean; bookedRanges: Array<{ startDate: string; endDate: string }> }
 
@@ -25,7 +26,6 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
   const [delivery, setDelivery] = useState(false)
   const [postalCode, setPostalCode] = useState("")
 
-  const presets = useMemo(() => periodPresets(today), [today])
   const validPeriod = Boolean(start && end && end >= start && start >= today)
   const days = validPeriod ? daysBetween(start, end) : 0
 
@@ -72,7 +72,7 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
 
       <div className="qb-body">
         <div className="qb-step">
-          <span className="qb-step-label"><span className="qb-num">1</span>{mode === "task" ? "Hvad skal du lave?" : "Hvilke maskiner skal du bruge?"} <small>Vælg gerne flere</small></span>
+          <span className="qb-step-label"><span className="qb-num">1</span>{mode === "task" ? "Hvad skal du lave?" : "Hvilke maskiner skal du bruge?"} <small>Priser pr. dag. Vælg gerne flere</small></span>
           {mode === "task" && (
             <div className="qb-tasks">
               {TASKS.map((item) => {
@@ -97,7 +97,7 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
                     <img src={item.image} alt="" />
                     <span className="qb-machine-text">
                       <strong>{item.name}</strong>
-                      <small>{formatKr(item.dailyPrice)}/dag{free === true && <span className="qb-badge ok">Ledig</span>}{free === false && <span className="qb-badge busy">Optaget</span>}</small>
+                      <small>{formatKr(withVat(item.dailyPrice))} inkl. · {formatKr(item.dailyPrice)} ekskl. moms{free === true && <span className="qb-badge ok">Ledig</span>}{free === false && <span className="qb-badge busy">Optaget</span>}</small>
                     </span>
                     <span className="qb-check" aria-hidden><Check size={14} /></span>
                   </label>
@@ -109,15 +109,8 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
 
         <div className="qb-step">
           <span className="qb-step-label"><span className="qb-num">2</span>Hvornår og hvordan?</span>
+          <DateRangeField start={start} end={end} today={today} bookedRanges={chosen.flatMap((item) => item.bookedRanges)} onChange={(from, to) => { setStart(from); setEnd(to) }} />
           <div className="qb-row">
-            <div className="qb-float">
-              <input id="qb-start" type="date" min={today} value={start} placeholder=" " onChange={(event) => { setStart(event.target.value); if (!end || event.target.value > end) setEnd(event.target.value) }} />
-              <label htmlFor="qb-start"><CalendarDays size={14} /> Fra</label>
-            </div>
-            <div className="qb-float">
-              <input id="qb-end" type="date" min={start || today} value={end} placeholder=" " onChange={(event) => setEnd(event.target.value)} />
-              <label htmlFor="qb-end"><CalendarDays size={14} /> Til</label>
-            </div>
             <div className="qb-toggle" role="group" aria-label="Levering eller afhentning">
               <button type="button" className={!delivery ? "active" : ""} onClick={() => setDelivery(false)}><Warehouse size={16} /> Hent selv</button>
               <button type="button" className={delivery ? "active" : ""} onClick={() => setDelivery(true)}><Truck size={16} /> Levering</button>
@@ -129,20 +122,17 @@ export function QuickBooking({ machines, zones, today }: { machines: QuickMachin
               </div>
             )}
           </div>
-          <div className="qb-presets">
-            {presets.map((preset) => <button type="button" key={preset.label} className={start === preset.start && end === preset.end ? "qb-pill active" : "qb-pill"} onClick={() => { setStart(preset.start); setEnd(preset.end) }}>{preset.label}</button>)}
-            {validPeriod && <span className="muted">{days} {days === 1 ? "dag" : "dage"} · {formatShortDate(start)}–{formatShortDate(end)} · {freeCount} af {machines.length} maskiner ledige</span>}
-          </div>
+          {validPeriod && <p className="muted small-print">{freeCount} af {machines.length} maskiner er ledige i perioden.</p>}
         </div>
       </div>
 
       <div className="qb-footer" aria-live="polite">
         <div className="qb-summary">
-          {chosen.length === 0 && <span className="muted">{validPeriod ? "Vælg en eller flere maskiner for at se den samlede pris." : "Vælg maskiner og periode, så ser du ledighed og pris med det samme."}</span>}
+          {chosen.length === 0 && <span className="muted">{validPeriod ? "Vælg en eller flere maskiner for at se den samlede pris." : "Vælg maskine og periode, så ser du den samlede pris."}</span>}
           {chosen.length > 0 && !validPeriod && <span><strong>{chosen.length} {chosen.length === 1 ? "maskine" : "maskiner"} valgt</strong> · vælg periode for at se pris og ledighed</span>}
           {chosen.length > 0 && validPeriod && (
             <>
-              <span className="qb-total"><small>{chosen.length} {chosen.length === 1 ? "maskine" : "maskiner"} · {days} {days === 1 ? "dag" : "dage"}{zone ? ` · levering ${formatKr(deliveryFee)}` : ""}</small><strong>{formatKr(rental + deliveryFee)}</strong><small>ekskl. moms</small></span>
+              <span className="qb-total"><small>{chosen.length} {chosen.length === 1 ? "maskine" : "maskiner"} · {days} {days === 1 ? "dag" : "dage"}{zone ? ` · levering ${formatKr(deliveryFee)}` : ""}</small><strong>{formatKr(withVat(rental + deliveryFee))}</strong><small>inkl. moms · {formatKr(rental + deliveryFee)} ekskl.</small></span>
               {chosenBusy.map((item) => {
                 const next = status(item).next
                 return <span key={item.slug} className="qb-alert"><CircleAlert size={15} /> {item.name} er optaget{next ? <> · <button type="button" className="text-link" onClick={() => { setStart(next); setEnd(addDays(next, days - 1)) }}>flyt til {formatShortDate(next)}–{formatShortDate(addDays(next, days - 1))}</button></> : ""}</span>

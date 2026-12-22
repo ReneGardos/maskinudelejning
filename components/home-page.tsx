@@ -1,43 +1,90 @@
-'use client'
+import Link from "next/link"
+import { ArrowRight, CalendarDays, Search, Truck } from "lucide-react"
+import { DayPrice } from "@/components/price"
+import { QuickBooking, type QuickMachine } from "@/components/quick-booking"
+import { SiteFooter } from "@/components/site-footer"
+import { SiteHeader } from "@/components/site-header"
+import type { CatalogMachine } from "@/lib/catalog"
+import { formatKr, withVat, type Zone } from "@/lib/pricing"
 
-import { useState } from 'react'
-import Link from 'next/link'
-import { company, companyReady } from '@/lib/company'
-import { QuickBooking, type QuickMachine } from '@/components/quick-booking'
-import type { Zone } from '@/lib/pricing'
-import { LegalLinks } from '@/components/legal-links'
-import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Clock3, Filter, Menu, PackageCheck, Search, ShieldCheck, Truck, UserRound, X } from 'lucide-react'
+const PROJECTS = [
+  { label: "Lægge fliser eller lave indkørsel", match: /plade|komprim|vibrator/i },
+  { label: "Støbe fundament eller blande mørtel", match: /betonbland|mørtel/i },
+  { label: "Bryde beton, gulv eller fliser op", match: /bryde|nedbryd/i },
+  { label: "Isolere sokkel eller terrændæk", match: /flamingo|isoler/i },
+  { label: "Bygge terrasse, hegn eller skur", match: /sømpistol/i },
+  { label: "Grave ud eller flytte jord", match: /graver|dumper|motorbør/i },
+]
 
-export type HomeMachine = { slug: string; name: string; type: string; price: number; image: string; specs: string }
-
-const categories = [{ name: 'Pladevibratorer', q: 'pladevibrator' }, { name: 'Betonblandere', q: 'betonblander' }, { name: 'Brydehamre', q: 'brydehammer' }, { name: 'Flamingoskærere', q: 'flamingo' }]
-const projects = [{ label: 'Komprimere jord og grus', q: 'pladevibrator' }, { label: 'Blande beton og mørtel', q: 'betonblander' }, { label: 'Nedbryde beton og fliser', q: 'brydehammer' }, { label: 'Skære isolering til fundament', q: 'flamingo' }]
-
-export default function HomePage({ machines, quickMachines, zones, today }: { machines: HomeMachine[]; quickMachines: QuickMachine[]; zones: Zone[]; today: string }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [project, setProject] = useState('')
+export default function HomePage({ machines, zones, today }: { machines: CatalogMachine[]; zones: Zone[]; today: string }) {
+  const quick: QuickMachine[] = machines.map((row) => ({ slug: row.slug, name: row.name, category: row.category, image: row.image, dailyPrice: row.dailyPrice, deliveryAvailable: row.deliveryAvailable, bookedRanges: row.bookedRanges }))
+  // Kun opgaver, vi faktisk har en maskine til.
+  const projects = PROJECTS.map((project) => ({ ...project, machines: machines.filter((row) => project.match.test(`${row.name} ${row.category}`)) })).filter((project) => project.machines.length > 0)
 
   return (
     <main className="site-shell">
-      <div className="topbar"><div className="container topbar-inner"><span><Clock3 size={14} /> Man–fre 07:00–16:00</span><span className="topbar-muted">Levering i hele Midtjylland · Afhentning i Herning</span><Link href="#kontakt">Har du brug for hjælp? <ArrowRight size={13} /></Link></div></div>
-      <header className="navbar"><div className="container nav-inner"><Link href="/" className="brand"><span className="brand-mark">M</span><span>maskin<span>udlejning</span><small>MASKINER TIL DINE PROJEKTER</small></span></Link><nav className={menuOpen ? 'nav-links open' : 'nav-links'}><Link href="#maskiner">Maskiner</Link><Link href="#projekter">Find din maskine</Link><Link href="#saadan">Sådan fungerer det</Link><Link href="#om-os">Om os</Link></nav><div className="nav-actions"><Link href="/min-konto" className="account-link"><UserRound size={18} /> Min konto</Link><Link href="/booking" className="button button-dark">Book en maskine <ArrowRight size={16} /></Link></div><button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Åbn menu">{menuOpen ? <X /> : <Menu />}</button></div></header>
+      <SiteHeader />
+      <section className="h-hero">
+        <div className="container">
+          <h1>Lej maskinen. <em>Kom hurtigere i mål.</em></h1>
+          <p>Se ledighed og pris med det samme. Hent selv i Herning, eller få leveret i Midtjylland.</p>
+        </div>
+      </section>
 
-      <section className="hero"><div className="hero-image" /><div className="hero-overlay" /><div className="container hero-content"><div className="eyebrow light"><span className="eyebrow-line" /> MASKINUDLEJNING I MIDTJYLLAND</div><h1>Maskinudlejning i Midtjylland.<br /><em>Kom hurtigere i mål.</em></h1><p>Professionelt materiel, enkel booking og levering lige til døren. Til både private projekter og professionelle opgaver.</p><div className="trust-row"><span><CircleCheck size={16} /> Klar pris fra start</span><span><CircleCheck size={16} /> Fleksibel afhentning</span><span><CircleCheck size={16} /> Lokalt team</span></div></div><div className="hero-number">01 <span>/ 03</span></div></section>
+      <section className="h-booking" id="booking"><div className="container"><div className="booking-card"><QuickBooking machines={quick} zones={zones} today={today} /></div></div></section>
 
-      <section className="booking-wrap" id="booking"><div className="container"><div className="booking-card"><div className="booking-heading"><span className="step-number">01</span><div><p className="eyebrow">HURTIG BOOKING</p><h2>Se ledighed og pris med det samme</h2></div></div><QuickBooking machines={quickMachines} zones={zones} today={today} /></div></div></section>
+      <section className="h-section" id="maskiner">
+        <div className="container">
+          <div className="h-head"><h2>Klar til leje</h2><Link href="/maskiner" className="text-link">Se alle {machines.length} maskiner <ArrowRight size={16} aria-hidden /></Link></div>
+          <div className="h-machines">
+            {machines.slice(0, 6).map((machine) => (
+              <Link href={`/maskiner/${machine.slug}`} className="h-machine" key={machine.slug}>
+                <img src={machine.image} alt="" loading="lazy" />
+                <div><h3>{machine.name}</h3><p>{machine.specs.slice(0, 2).map(([, value]) => value).join(" · ")}</p><DayPrice amount={machine.dailyPrice} /></div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
 
-      <section className="section categories"><div className="container"><div className="section-head"><div><p className="eyebrow">ALT TIL DIT PROJEKT</p><h2>Find det rigtige materiel</h2></div><Link href="/maskiner" className="text-link">Se alle maskiner <ArrowRight size={16} /></Link></div><div className="category-grid">{categories.map((cat, i) => <Link href={`/maskiner?q=${cat.q}`} className="category-card" key={cat.name}><div className={`category-visual visual-${i + 1}`}><span>0{i + 1}</span></div><div className="category-name">{cat.name}<ArrowRight size={17} /></div></Link>)}</div></div></section>
+      {projects.length > 0 && (
+        <section className="h-section sand" id="projekter">
+          <div className="container h-projects">
+            <div><h2>Hvad skal du have lavet?</h2><p>Du behøver ikke kende maskinens navn. Find din opgave, og se hvad du skal bruge.</p></div>
+            <ul>
+              {projects.map((project) => (
+                <li key={project.label}>
+                  <strong>{project.label}</strong>
+                  <div>{project.machines.map((machine) => <Link key={machine.slug} href={`/maskiner/${machine.slug}`}>{machine.name}<small>{formatKr(withVat(machine.dailyPrice))} pr. dag</small></Link>)}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
-      <section className="section project-finder" id="projekter"><div className="container finder-grid"><div><p className="eyebrow orange">PROJEKTFINDER</p><h2>Hvad skal du have lavet?</h2><p className="muted large">Du behøver ikke kende maskinens navn. Fortæl os om dit projekt, så hjælper vi dig med at finde det rigtige udstyr.</p><div className="project-options">{projects.map((item, i) => <button className={project === item.q ? 'project-option selected' : 'project-option'} key={item.q} onClick={() => setProject(item.q)}><span>0{i + 1}</span>{item.label}<ArrowRight size={16} /></button>)}</div><Link href={project ? `/maskiner?q=${project}` : "/maskiner"} className="button button-dark">Se anbefalinger <ArrowRight size={17} /></Link></div><div className="finder-art"><div className="art-label"><PackageCheck size={18} /><span>Smart match</span><strong>{project || 'Vælg dit projekt'}</strong></div></div></div></section>
+      <section className="h-section dark" id="saadan">
+        <div className="container">
+          <h2>Tre trin. <em>Så er du i gang.</em></h2>
+          <ol className="h-steps">
+            <li><Search size={24} aria-hidden /><h3>Find din maskine</h3><p>Søg på maskinen, eller vælg opgaven.</p></li>
+            <li><CalendarDays size={24} aria-hidden /><h3>Vælg dato og book</h3><p>Kalenderen viser, hvornår maskinen er ledig. Du behøver ikke oprette en konto.</p></li>
+            <li><Truck size={24} aria-hidden /><h3>Hent eller få leveret</h3><p>Vi bekræfter bookingen og gør maskinen klar.</p></li>
+          </ol>
+        </div>
+      </section>
 
-      <section className="section machines" id="maskiner"><div className="container"><div className="section-head"><div><p className="eyebrow">KLAR TIL LEJE</p><h2>Populære maskiner</h2></div><div className="catalogue-actions"><Link href="/maskiner" className="text-link">Se kataloget <ArrowRight size={16} /></Link></div></div><div className="machine-grid">{machines.map((machine) => <article className="machine-card" key={machine.slug}><div className="machine-image"><img src={machine.image} alt={machine.name} /></div><div className="machine-body"><p className="machine-type">{machine.type}</p><h3>{machine.name}</h3><p className="specs">{machine.specs}</p><div className="machine-bottom"><div><strong>{machine.price.toLocaleString('da-DK')} kr.</strong><span>/ dag ekskl. moms</span></div><Link href={`/maskiner/${machine.slug}`} className="round-arrow" aria-label={`Se ${machine.name}`}><ArrowRight size={18} /></Link></div></div></article>)}</div></div></section>
-
-      <section className="dark-section" id="saadan"><div className="container"><div className="section-head light-head"><div><p className="eyebrow orange">NEMT FRA START TIL SLUT</p><h2>Sådan fungerer det</h2></div><p className="dark-intro">Vi har gjort det enkelt at leje professionelt materiel.</p></div><div className="steps-grid"><div className="step"><span>01</span><Search size={24} /><h3>Find din maskine</h3><p>Søg på maskine eller fortæl os, hvad du skal i gang med.</p></div><div className="step"><span>02</span><CalendarDays size={24} /><h3>Vælg dato og book</h3><p>Se ledighed med det samme og få en pris uden overraskelser.</p></div><div className="step"><span>03</span><Truck size={24} /><h3>Hent eller få leveret</h3><p>Vi gør maskinen klar. Du kommer hurtigt videre med dit projekt.</p></div></div></div></section>
-
-      <section className="section reassurance" id="om-os"><div className="container reassurance-grid"><div className="reassurance-copy"><p className="eyebrow orange">DET LOKALE VALG</p><h2>Ordentligt materiel.<br /><em>Ordentlig service.</em></h2><p className="muted large">Vi tror på, at maskinudlejning skal være lige til. Derfor får du altid gennemgået maskinen, klare priser og et lokalt team, der tager telefonen.</p><div className="reassurance-list"><div><ShieldCheck size={22} /><span><strong>Kontrolleret materiel</strong><small>Alle maskiner tjekkes før udlejning.</small></span></div><div><Truck size={22} /><span><strong>Levering når det passer dig</strong><small>Vi leverer i hele området efter aftale.</small></span></div></div></div><div className="quote-card"><div className="quote-mark">“</div><p>Det skal være nemt at komme videre. Vi hjælper dig med både den første maskine og den næste.</p><div className="quote-author"><span><strong>{company.name}</strong><small>Lokalt team i Herning</small></span></div></div></div></section>
-
-      <section className="final-cta"><div className="container final-cta-inner"><div><p className="eyebrow orange">KLAR TIL AT KOMME VIDERE?</p><h2>Din opgave. Vores maskiner.</h2></div><Link href="/booking" className="button button-orange">Book maskiner <ArrowRight size={17} /></Link></div></section>
-      <footer id="kontakt"><div className="container footer-grid"><div className="footer-brand-block"><div className="footer-brand-row"><Link href="/" className="brand footer-brand"><span className="brand-mark">M</span><span>maskin<span>udlejning</span><small>MASKINER TIL DINE PROJEKTER</small></span></Link></div><p className="footer-copy">Professionelt materiel til private og erhverv i Midtjylland.</p></div><div><h4>Genveje</h4><Link href="/maskiner">Alle maskiner</Link><Link href="#projekter">Find din maskine</Link><Link href="/min-konto">Min konto</Link></div><div><h4>Kontakt</h4><span>{company.address}</span><a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a><a href={`mailto:${company.email}`}>{company.email}</a></div><div><h4>Åbningstider</h4>{company.hours.map((line) => <span key={line}>{line}</span>)}</div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} {companyReady ? `${company.legalName} · CVR ${company.cvr}` : company.name}. Alle rettigheder forbeholdes.</span><LegalLinks /></div></footer>
+      <section className="h-section">
+        <div className="container h-about">
+          <div><h2>Ordentligt materiel. <em>Ordentlig service.</em></h2><p>Du får en maskine, der er tjekket, en pris uden overraskelser og et lokalt team, der tager telefonen.</p><Link href="/booking" className="button button-dark">Ny booking <ArrowRight size={17} aria-hidden /></Link></div>
+          <dl>
+            <div><dt>Priser</dt><dd>Leje, levering og depositum vises, før du booker. Både med og uden moms.</dd></div>
+            <div><dt>Afbestilling</dt><dd>Gratis til og med dagen før, lejen starter.</dd></div>
+            <div><dt>Erhverv</dt><dd>Skriv firmanavn på bookingen. Med en konto kan du få fast kunderabat.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <SiteFooter />
     </main>
   )
 }

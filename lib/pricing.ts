@@ -134,3 +134,9 @@ export function calculateOrder(input: {
 }
 
 export const formatOrderNumber = (orderNumber: number | null | undefined) => orderNumber ? `MU-${orderNumber}` : "MU-?"
+
+// ---- Moms ----
+
+export const VAT_PERCENT = 25
+/** Beløb inkl. moms, afrundet til hele kroner. Priser til private skal vises inkl. moms lige så tydeligt som ekskl. moms. */
+export const withVat = (amount: number) => Math.round((amount * (100 + VAT_PERCENT)) / 100)

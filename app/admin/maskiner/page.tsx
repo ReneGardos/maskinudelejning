@@ -17,7 +17,7 @@ export default async function AdminMachinesPage() {
     <main className="admin-page">
       <AdminHeader current="/admin/maskiner" />
       <section className="admin-shell">
-        <div className="admin-title"><div><p className="eyebrow">Katalog</p><h1>Maskiner og tilbehør</h1><p className="muted">Ændringer vises med det samme på sitet.</p></div></div>
+        <div className="admin-title"><div><h1>Maskiner</h1><p className="muted">Ændringer vises med det samme på siden.</p></div></div>
         <AdminMachines machines={machines.map((item) => ({
           id: item.id, slug: item.slug, name: item.name, category: item.category, description: item.description,
           dailyPrice: item.dailyPrice, deposit: item.deposit, image: item.image, manufacturer: item.manufacturer, model: item.model,

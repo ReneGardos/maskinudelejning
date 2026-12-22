@@ -3,8 +3,10 @@
 import Link from "next/link"
 import { ArrowRight, Check, CircleAlert, Search, Truck, X } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-import { addDays, bookingHref, daysBetween, formatShortDate, isFree, nextFreeStart, periodPresets } from "@/lib/availability-rules"
-import { formatKr } from "@/lib/pricing"
+import { addDays, bookingHref, daysBetween, formatShortDate, isFree, nextFreeStart } from "@/lib/availability-rules"
+import { formatKr, withVat } from "@/lib/pricing"
+import { DateRangeField } from "@/components/date-range-field"
+import { DayPrice } from "@/components/price"
 import type { CatalogMachine } from "@/lib/catalog"
 
 type Sort = "category" | "price-asc" | "price-desc"
@@ -18,7 +20,6 @@ export function MachineCatalogue({ machines, today, initialStart, initialEnd, in
   const [onlyFree, setOnlyFree] = useState(Boolean(initialStart))
   const [onlyDelivery, setOnlyDelivery] = useState(false)
 
-  const presets = useMemo(() => periodPresets(today), [today])
   const validPeriod = Boolean(start && end && end >= start && start >= today)
   const days = validPeriod ? daysBetween(start, end) : 0
 
@@ -56,20 +57,11 @@ export function MachineCatalogue({ machines, today, initialStart, initialEnd, in
 
   const freeCount = validPeriod ? machines.filter((item) => isFree(item.bookedRanges, start, end)).length : machines.length
 
-  function clearPeriod() { setStart(""); setEnd(""); setOnlyFree(false) }
-
   return (
     <div className="catalogue-v2">
       <div className="catalogue-toolbar">
         <label className="catalogue-search"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Søg fx pladevibrator, beton eller isolering" aria-label="Søg i maskiner" />{query && <button type="button" onClick={() => setQuery("")} aria-label="Ryd søgning"><X size={16} /></button>}</label>
-        <div className="catalogue-period">
-          <label>Fra<input type="date" min={today} value={start} onChange={(event) => { setStart(event.target.value); if (!end || event.target.value > end) setEnd(event.target.value); setOnlyFree(true) }} /></label>
-          <label>Til<input type="date" min={start || today} value={end} onChange={(event) => { setEnd(event.target.value); setOnlyFree(true) }} /></label>
-          <div className="chip-row">
-            {presets.map((preset) => <button type="button" key={preset.label} className={start === preset.start && end === preset.end ? "chip active" : "chip"} onClick={() => { setStart(preset.start); setEnd(preset.end); setOnlyFree(true) }}>{preset.label}</button>)}
-            {(start || end) && <button type="button" className="text-link" onClick={clearPeriod}>Ryd datoer</button>}
-          </div>
-        </div>
+        <DateRangeField start={start} end={end} today={today} onChange={(from, to) => { setStart(from); setEnd(to); setOnlyFree(Boolean(from)) }} />
       </div>
 
       <div className="catalogue-filters">
@@ -89,7 +81,7 @@ export function MachineCatalogue({ machines, today, initialStart, initialEnd, in
       </div>
 
       <div className="results-head">
-        <span><strong>{results.length}</strong> {results.length === 1 ? "maskine" : "maskiner"}{validPeriod ? ` · ${freeCount} ledige ${formatShortDate(start)} – ${formatShortDate(end)} (${days} ${days === 1 ? "dag" : "dage"})` : ""}</span>
+        <span><strong>{results.length}</strong> {results.length === 1 ? "maskine" : "maskiner"}{validPeriod ? ` · ${freeCount} ledige i perioden` : ""}</span>
       </div>
 
       {results.length ? (
@@ -116,8 +108,8 @@ export function MachineCatalogue({ machines, today, initialStart, initialEnd, in
                   {free === false && <p className="busy-note">{nextStart ? <>Ledig igen fra <button type="button" className="text-link" onClick={() => { setStart(nextStart); setEnd(addDays(nextStart, days - 1)) }}>{formatShortDate(nextStart)}</button></> : "Ikke ledig inden for et år"}</p>}
                   <div className="machine-bottom">
                     <div>
-                      <strong>{formatKr(item.dailyPrice)}</strong><span>pr. dag ekskl. moms</span>
-                      {validPeriod && <small className="period-price">{days} {days === 1 ? "dag" : "dage"}: {formatKr(days * item.dailyPrice)}</small>}
+                      <DayPrice amount={item.dailyPrice} />
+                      {validPeriod && <small className="period-price">{days} {days === 1 ? "dag" : "dage"}: {formatKr(withVat(days * item.dailyPrice))} inkl. moms</small>}
                     </div>
                     {free === false
                       ? <Link href={detailHref} className="button button-light">Se ledighed</Link>

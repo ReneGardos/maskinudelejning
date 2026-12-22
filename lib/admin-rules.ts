@@ -84,7 +84,7 @@ export function parseMachineInput(raw: unknown): MachineInput {
   const name = text(input, "name")
   const category = text(input, "category")
   const description = text(input, "description")
-  const manufacturer = text(input, "manufacturer") || "Maskinudlejning"
+  const manufacturer = text(input, "manufacturer") || "Ukendt"
   const model = text(input, "model")
   length(name, "Navn", 2, 100)
   length(category, "Kategori", 2, 60)
@@ -226,4 +226,59 @@ export function parseCustomerDiscountInput(raw: unknown): CustomerDiscountInput 
   const note = text(input, "note")
   length(note, "Note", 0, 200)
   return { userId, percent: whole(input, "percent", "Rabat", 0, 100), note: note || null }
+}
+
+// ---- Kalenderen: telefonbookinger og spærringer ----
+
+function requiredDate(input: Raw, key: string, label: string) {
+  const value = optionalDate(input, key, label)
+  if (!value) throw new Error(`Vælg ${label.toLowerCase()}`)
+  return value
+}
+
+function period(input: Raw) {
+  const machineSlug = text(input, "machineSlug")
+  if (!machineSlug || machineSlug.length > 100) throw new Error("Vælg en maskine")
+  const startDate = requiredDate(input, "startDate", "Startdato")
+  const endDate = requiredDate(input, "endDate", "Slutdato")
+  if (endDate < startDate) throw new Error("Slutdatoen kan ikke være før startdatoen")
+  if (Date.parse(endDate) - Date.parse(startDate) > 366 * 86400000) throw new Error("Perioden kan højst være et år")
+  return { machineSlug, startDate, endDate }
+}
+
+export type ManualBookingInput = {
+  machineSlug: string; startDate: string; endDate: string
+  customerName: string; customerPhone: string; customerEmail: string; notes: string | null
+  delivery: boolean; deliveryAddress: string | null; deliveryPostalCode: string | null
+}
+
+/** Booking, som udlejeren selv skriver ind, fx når kunden ringer. E-mail er valgfri. */
+export function parseManualBookingInput(raw: unknown): ManualBookingInput {
+  const input = asRecord(raw)
+  const customerName = text(input, "customerName")
+  const customerPhone = text(input, "customerPhone")
+  const customerEmail = text(input, "customerEmail").toLowerCase()
+  const notes = text(input, "notes")
+  const delivery = input.delivery === true
+  const deliveryAddress = text(input, "deliveryAddress")
+  const deliveryPostalCode = text(input, "deliveryPostalCode")
+  const dates = period(input)
+  length(customerName, "Navn", 2, 100)
+  if (customerPhone.replace(/\D/g, "").length < 8 || !/^[+\d\s().-]{8,25}$/.test(customerPhone)) throw new Error("Indtast et gyldigt telefonnummer")
+  if (customerEmail && (customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail))) throw new Error("E-mailadressen er ikke gyldig")
+  length(notes, "Noten", 0, 1000)
+  if (delivery) {
+    length(deliveryAddress, "Leveringsadressen", 3, 200)
+    if (!/^\d{4}$/.test(deliveryPostalCode)) throw new Error("Indtast et postnummer på 4 cifre")
+  }
+  return { ...dates, customerName, customerPhone, customerEmail, notes: notes || null, delivery, deliveryAddress: delivery ? deliveryAddress : null, deliveryPostalCode: delivery ? deliveryPostalCode : null }
+}
+
+export type BlockInput = { machineSlug: string; startDate: string; endDate: string; reason: string }
+
+export function parseBlockInput(raw: unknown): BlockInput {
+  const input = asRecord(raw)
+  const reason = text(input, "notes")
+  length(reason, "Årsagen", 0, 200)
+  return { ...period(input), reason: reason || "Service" }
 }

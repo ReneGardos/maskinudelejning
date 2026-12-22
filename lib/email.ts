@@ -1,7 +1,11 @@
 // Mails sendes via Resend's HTTP-API (ingen ekstra pakker nødvendige).
 // Sæt RESEND_API_KEY og MAIL_FROM for at slå mails til. Uden dem logges mailen blot (uden indhold), og siden virker som normalt.
 
+import { company } from "@/lib/company"
+import { withVat } from "@/lib/pricing"
+
 export type OrderMail = {
+  userId?: string
   orderNumber: number | null
   customerName: string
   customerEmail: string
@@ -61,8 +65,8 @@ function layout(title: string, lead: string, b: OrderMail, extra = "") {
   return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#171a1b">
 <h2 style="margin:0 0 12px">${escapeHtml(title)}</h2><p>${lead}</p>
 <ul style="padding-left:18px;margin:16px 0">${machines}</ul>
-<table style="border-collapse:collapse;margin:16px 0">${row("Booking", orderNo(b))}${company}${row("Levering", deliveryLine(b))}${row("Leje", kr(b.subtotal))}${discount}${row("Pris i alt", `${kr(b.total)} ekskl. moms`)}${deposit}</table>${extra}
-<p style="color:#666;font-size:13px">Se og administrer dine bookinger under <a href="${siteUrl()}/min-konto">Min konto</a>.</p></div>`
+<table style="border-collapse:collapse;margin:16px 0">${row("Booking", orderNo(b))}${company}${row("Levering", deliveryLine(b))}${row("Leje", `${kr(b.subtotal)} ekskl. moms`)}${discount}${row("Pris i alt", `${kr(withVat(b.total))} inkl. moms (${kr(b.total)} ekskl.)`)}${deposit}</table>${extra}
+${b.userId && /^(gaest|telefon)/.test(b.userId) ? `<p style="color:#666;font-size:13px">Vil du ændre eller afbestille? Ring til os på ${escapeHtml(company.phone)}, og hav bookingnummeret klar.</p>` : `<p style="color:#666;font-size:13px">Se og administrer dine bookinger under <a href="${siteUrl()}/min-konto">Min konto</a>.</p>`}</div>`
 }
 
 export async function sendEmail(to: string, subject: string, html: string) {

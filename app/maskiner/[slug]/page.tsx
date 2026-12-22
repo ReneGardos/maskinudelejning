@@ -5,7 +5,10 @@ import { db } from "@/lib/db"
 import { accessory, machine } from "@/lib/db/schema"
 import { getBookedRanges } from "@/lib/availability"
 import { isValidDateString, todayInDenmark } from "@/lib/booking-rules"
-import { formatKr } from "@/lib/pricing"
+import { formatKr, withVat } from "@/lib/pricing"
+import { DayPrice } from "@/components/price"
+import { SiteHeader } from "@/components/site-header"
+import { SiteFooter } from "@/components/site-footer"
 import type { Metadata } from "next"
 import { cache } from "react"
 import { JsonLd } from "@/components/json-ld"
@@ -23,8 +26,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const item = await getMachine(slug)
   if (!item) return { title: "Maskinen findes ikke", robots: { index: false } }
   const lowerName = `${item.name.charAt(0).toLowerCase()}${item.name.slice(1)}`
-  const title = `Lej ${lowerName} – ${item.dailyPrice} kr./dag`
-  const description = `${item.description} Lej ${lowerName} fra ${formatKr(item.dailyPrice)} pr. dag ekskl. moms i ${SITE_AREA}. Se ledighed og book online${item.deliveryAvailable ? " med levering" : ""}.`.slice(0, 300)
+  const title = `Lej ${lowerName} fra ${formatKr(withVat(item.dailyPrice))} pr. dag`
+  const description = `${item.description} Lej ${lowerName} fra ${formatKr(withVat(item.dailyPrice))} pr. dag inkl. moms i ${SITE_AREA}. Se ledighed og book online${item.deliveryAvailable ? " med levering" : ""}.`.slice(0, 300)
   return {
     title,
     description,
@@ -85,7 +88,7 @@ export default async function MachineBookingPage({ params, searchParams }: Props
     <main className="machine-page">
       <JsonLd data={productData} />
       <JsonLd data={breadcrumbs} />
-      <header className="navbar"><div className="container nav-inner"><Link href="/" className="brand"><span className="brand-mark">M</span><span>maskin<span>udlejning</span><small>MASKINER TIL DINE PROJEKTER</small></span></Link><nav className="nav-links"><Link href="/maskiner">Maskiner</Link><Link href="/min-konto">Min konto</Link></nav><Link href="/booking" className="button button-dark">Ny booking</Link></div></header>
+      <SiteHeader />
       <div className="container machine-shell">
         <nav className="breadcrumbs" aria-label="Brødkrummer"><Link href="/">Forside</Link><span>/</span><Link href="/maskiner">Maskiner</Link><span>/</span><span aria-current="page">{item.name}</span></nav>
         <div className="machine-hero">
@@ -94,10 +97,10 @@ export default async function MachineBookingPage({ params, searchParams }: Props
             <p className="eyebrow">{item.category}</p>
             <h1>{item.name}</h1>
             <p className="lead">{item.description}</p>
-            <div className="machine-price"><strong>{formatKr(item.dailyPrice)}</strong><span>pr. dag ekskl. moms ({formatKr(Math.round(item.dailyPrice * 1.25))} inkl. moms)</span></div>
+            <DayPrice amount={item.dailyPrice} />
             <ul className="machine-facts">
-              <li>{item.deliveryAvailable ? "Levering og afhentning mulig" : "Kun afhentning"}</li>
-              <li>{item.deposit > 0 ? `Depositum ${formatKr(item.deposit)}, refunderes ved aflevering` : "Intet depositum"}</li>
+              <li>{item.deliveryAvailable ? "Hent selv i Herning, eller få den leveret" : "Hentes i Herning"}</li>
+              <li>{item.deposit > 0 ? `Depositum ${formatKr(item.deposit)}, betales tilbage ved aflevering` : "Intet depositum"}</li>
               <li>Gennemgås og klargøres før hver udlejning</li>
               <li>Gratis afbestilling indtil dagen før start</li>
             </ul>
@@ -112,7 +115,7 @@ export default async function MachineBookingPage({ params, searchParams }: Props
         <section className="machine-section">
           <h2>Vælg periode</h2>
           <MachinePlanner
-            slug={item.slug} name={item.name} dailyPrice={item.dailyPrice} deposit={item.deposit} deliveryAvailable={item.deliveryAvailable}
+            slug={item.slug} dailyPrice={item.dailyPrice} deposit={item.deposit} deliveryAvailable={item.deliveryAvailable}
             bookedRanges={bookedRanges} today={today} initialStart={validPeriod ? start! : ""} initialEnd={validPeriod ? end! : ""}
             accessories={accessories.map((row) => ({ id: row.id, name: row.name, dailyPrice: row.dailyPrice, deposit: row.deposit }))}
           />
@@ -136,13 +139,14 @@ export default async function MachineBookingPage({ params, searchParams }: Props
                   <img src={row.image} alt="" loading="lazy" />
                   <span className="machine-type">{row.category}</span>
                   <strong>{row.name}</strong>
-                  <span>{formatKr(row.dailyPrice)} pr. dag</span>
+                  <span>{formatKr(withVat(row.dailyPrice))} pr. dag inkl. moms</span>
                 </Link>
               ))}
             </div>
           </section>
         )}
       </div>
+      <SiteFooter />
     </main>
   )
 }

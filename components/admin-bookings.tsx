@@ -67,7 +67,7 @@ export function AdminBookings({ orders }: { orders: AdminOrder[] }) {
               </button>
               <div><strong>{item.customerName}</strong><small>{item.company ? `${item.company} · ` : ""}{item.customerPhone}</small></div>
               <div><span>{item.lines.length} {item.lines.length === 1 ? "maskine" : "maskiner"}</span><small>{item.lines.map((line) => line.machineName).join(", ")}</small></div>
-              <div><strong>{formatKr(item.total)}</strong>{item.discountAmount > 0 && <small>Rabat −{formatKr(item.discountAmount)}</small>}</div>
+              <div><strong>{formatKr(item.total)}</strong><small>ekskl. moms</small>{item.discountAmount > 0 && <small>Rabat −{formatKr(item.discountAmount)}</small>}</div>
               <div className="admin-status-actions">
                 <span className={`status status-${item.status}`}>{statusLabel(item.status)}</span>
                 {item.status === "pending" && <button type="button" className="button button-dark button-small" disabled={busy === item.id} onClick={() => changeStatus(item.id, "confirmed")}>Bekræft</button>}
@@ -97,7 +97,7 @@ export function AdminBookings({ orders }: { orders: AdminOrder[] }) {
                       <div className="summary-row"><span>Leje</span><span>{formatKr(item.subtotal)}</span></div>
                       {item.deliveryFee > 0 && <div className="summary-row"><span>Levering</span><span>{formatKr(item.deliveryFee)}</span></div>}
                       {item.discountAmount > 0 && <div className="summary-row discount"><span>Rabat<small>{item.discountLabel}</small></span><span>−{formatKr(item.discountAmount)}</span></div>}
-                      <div className="summary-row summary-total"><span>I alt</span><span>{formatKr(item.total)}</span></div>
+                      <div className="summary-row summary-total"><span>I alt ekskl. moms</span><span>{formatKr(item.total)}</span></div>
                       {item.deposit > 0 && <div className="summary-row summary-deposit"><span>Depositum</span><span>{formatKr(item.deposit)}</span></div>}
                       <small className="muted">Modtaget {new Date(item.createdAt).toLocaleString("da-DK")}</small>
                     </div>

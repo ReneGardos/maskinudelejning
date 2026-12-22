@@ -2,6 +2,7 @@ import Link from "next/link"
 import { requireAdminPage } from "@/lib/session"
 import { getAdminOrders } from "@/app/actions/bookings"
 import { AdminBookings } from "@/components/admin-bookings"
+import { AdminToday } from "@/components/admin-today"
 import { AdminHeader } from "@/components/admin-header"
 import { todayInDenmark } from "@/lib/booking-rules"
 import { formatKr } from "@/lib/pricing"
@@ -21,12 +22,14 @@ export default async function AdminPage() {
     <main className="admin-page">
       <AdminHeader current="/admin" />
       <section className="admin-shell">
-        <div className="admin-title"><div><p className="eyebrow">Driftscenter</p><h1>Bookinger</h1><p className="muted">Hej {user.name}. Her bekræfter og håndterer du alle bookinger.</p></div><Link href="/booking" className="button button-dark">Opret booking</Link></div>
+        <div className="admin-title"><div><h1>Bookinger</h1><p className="muted">Hej {user.name}. Her er dagen i dag og alle bookinger.</p></div><Link href="/admin/kalender" className="button button-dark">Åbn kalender</Link></div>
         <div className="admin-stats">
           <div><span>Afventer svar</span><strong>{pending}</strong></div>
           <div><span>Maskiner ude i dag</span><strong>{outNow}</strong></div>
-          <div><span>Booket denne måned</span><strong>{formatKr(monthTotal)}</strong></div>
+          <div><span>Booket denne måned, ekskl. moms</span><strong>{formatKr(monthTotal)}</strong></div>
         </div>
+        <AdminToday today={today} lines={active.flatMap((order) => order.lines.filter((line) => line.status !== "cancelled").map((line) => ({ id: line.id, machineName: line.machineName, startDate: line.startDate, endDate: line.endDate, customerName: order.customerName, customerPhone: order.customerPhone, delivery: order.deliveryType === "delivery" ? `${order.deliveryAddress}, ${order.deliveryPostalCode}` : null, confirmed: order.status === "confirmed" })))} />
+        <h2 className="admin-sub">Alle bookinger</h2>
         <AdminBookings orders={orders.map((order) => ({
           id: order.id, orderNumber: order.orderNumber, createdAt: order.createdAt.toISOString(), status: order.status,
           customerName: order.customerName, customerEmail: order.customerEmail, customerPhone: order.customerPhone, company: order.company, notes: order.notes,

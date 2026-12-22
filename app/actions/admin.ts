@@ -3,10 +3,11 @@
 import { randomUUID } from "crypto"
 import { eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
-import { db } from "@/lib/db"
+import { db, pool } from "@/lib/db"
 import { accessory, customerDiscount, deliveryZone, discountCode, machine, user } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/session"
 import { parseAccessoryInput, parseCustomerDiscountInput, parseDiscountCodeInput, parseMachineInput, parseZoneInput } from "@/lib/admin-rules"
+import { ensureImageTable, isJpeg, MAX_IMAGE_BYTES } from "@/lib/machine-images"
 import { type ActionResult, errorCode } from "@/lib/action-result"
 
 const FORBIDDEN = "Du har ikke adgang til at ændre dette."
@@ -135,4 +136,18 @@ export async function saveDiscountCode(raw: unknown): Promise<ActionResult> {
   }
   revalidatePath("/admin/rabatkoder")
   return { ok: true }
+}
+
+/** Gem et billede fra telefon eller computer. Browseren har allerede skaleret det ned til en lille JPEG. */
+export async function uploadMachineImage(form: FormData): Promise<ActionResult<{ path: string }>> {
+  try { await requireAdmin() } catch { return { ok: false, error: FORBIDDEN } }
+  const file = form.get("file")
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Vælg et billede" }
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: "Billedet fylder for meget. Prøv et andet." }
+  const bytes = Buffer.from(await file.arrayBuffer())
+  if (!isJpeg(bytes)) return { ok: false, error: "Filen er ikke et billede, vi kan bruge" }
+  const id = randomUUID()
+  await ensureImageTable()
+  await pool.query('INSERT INTO "machine_image" ("id", "data") VALUES ($1, $2)', [id, bytes])
+  return { ok: true, path: `/api/billede/${id}` }
 }

@@ -2,17 +2,21 @@
 
 import { db } from "@/lib/db"
 import { accessory, booking, bookingItem, bookingOrder, customerDiscount, deliveryZone, discountCode, machine } from "@/lib/db/schema"
-import { requireAdmin, requireUser } from "@/lib/session"
-import { BOOKING_STATUSES, type BookingStatus, canCancelOrder, normalizeCode, parseOrderInput, rentalDays, todayInDenmark } from "@/lib/booking-rules"
+import { getSessionUser, requireAdmin, requireUser } from "@/lib/session"
+import { BLOCK_USER_ID, BOOKING_STATUSES, type BookingStatus, PHONE_USER_ID, canCancelOrder, normalizeCode, parseOrderInput, rentalDays, todayInDenmark } from "@/lib/booking-rules"
+import { parseBlockInput, parseManualBookingInput } from "@/lib/admin-rules"
 import { type ActionResult, errorCode } from "@/lib/action-result"
 import { calculateOrder, type DiscountCodeRule, evaluateDiscountCode, findDeliveryZone } from "@/lib/pricing"
 import { type OrderMail, sendOrderCancelledByCustomer, sendOrderReceived, sendOrderStatusChanged } from "@/lib/email"
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { randomUUID } from "crypto"
-import { and, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNull, like, lt, lte, ne, or, sql, type SQL } from "drizzle-orm"
 
 const CODE_USED_UP = "CODE_USED_UP"
+const GUEST_PREFIX = "gaest-"
+const MAX_OPEN_GUEST_ORDERS = 3
+const MAX_GUEST_ORDERS_PER_HOUR = 20
 
 type OrderRow = typeof bookingOrder.$inferSelect
 type BookingRow = typeof booking.$inferSelect
@@ -41,6 +45,7 @@ function toMail(order: OrderWithLines): OrderMail {
 function refresh(slugs: string[]) {
   revalidatePath("/min-konto")
   revalidatePath("/admin")
+  revalidatePath("/admin/kalender")
   revalidatePath("/admin/kunder")
   for (const slug of new Set(slugs)) revalidatePath(`/maskiner/${slug}`)
 }
@@ -68,11 +73,25 @@ export async function checkDiscountCode(raw: string): Promise<ActionResult<{ rul
 }
 
 export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNumber: number | null; total: number }>> {
-  let user
-  try { user = await requireUser() } catch { return { ok: false, error: "Du skal logge ind for at booke.", unauthorized: true } }
+  // Man kan booke uden konto. Gæster får deres eget id, så bookingen aldrig kan ses af andre.
+  const user = await getSessionUser()
+  const userId = user?.id ?? `${GUEST_PREFIX}${randomUUID()}`
 
   let input
   try { input = parseOrderInput(raw) } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ugyldig forespørgsel" } }
+
+  if (!user) {
+    // Skjult felt, som kun robotter udfylder.
+    if ((raw as { website?: unknown }).website) return { ok: false, error: "Bookingen kunne ikke sendes. Ring til os, så hjælper vi." }
+    if (input.discountCode) return { ok: false, error: "Log ind for at bruge en rabatkode." }
+    // En booking reserverer maskinen med det samme, så gæster har et loft over ubesvarede bookinger.
+    const since = new Date(Date.now() - 60 * 60 * 1000)
+    const [open] = await db.select({
+      sameCustomer: sql<number>`count(*) filter (where ${bookingOrder.customerEmail} = ${input.customerEmail} or ${bookingOrder.customerPhone} = ${input.customerPhone})::int`,
+      lastHour: sql<number>`count(*) filter (where ${bookingOrder.createdAt} > ${since})::int`,
+    }).from(bookingOrder).where(and(eq(bookingOrder.status, "pending"), like(bookingOrder.userId, `${GUEST_PREFIX}%`)))
+    if (open && (open.sameCustomer >= MAX_OPEN_GUEST_ORDERS || open.lastHour >= MAX_GUEST_ORDERS_PER_HOUR)) return { ok: false, error: "Vi kan ikke tage imod flere bookinger online lige nu. Log ind, eller ring til os." }
+  }
 
   // Navne, priser og depositum hentes altid fra databasen, aldrig fra klienten.
   const slugs = Array.from(new Set(input.lines.map((line) => line.machineSlug)))
@@ -126,7 +145,7 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
     lines: lines.map((line) => ({ days: line.days, dailyPrice: line.machine.dailyPrice, machineDeposit: line.machine.deposit, accessories: line.chosen.map(({ row, quantity }) => ({ dailyPrice: row.dailyPrice, deposit: row.deposit, quantity })) })),
     delivery,
     zone,
-    customerPercent: await getCustomerPercent(user.id),
+    customerPercent: (user ? await getCustomerPercent(user.id) : 0),
     code: codeRow ? toRule(codeRow) : null,
     today,
   })
@@ -145,7 +164,7 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
       }
       const [order] = await tx.insert(bookingOrder).values({
         id: orderId,
-        userId: user.id,
+        userId,
         customerName: input.customerName,
         customerEmail: input.customerEmail,
         customerPhone: input.customerPhone,
@@ -169,7 +188,7 @@ export async function createOrder(raw: unknown): Promise<ActionResult<{ orderNum
         await tx.insert(booking).values({
           id: bookingId,
           orderId,
-          userId: user.id,
+          userId,
           machineName: line.machine.name,
           machineSlug: line.machineSlug,
           startDate: line.startDate,
@@ -269,5 +288,78 @@ export async function updateOrderStatus(orderId: string, status: BookingStatus):
     after(() => sendOrderStatusChanged(mail, status))
   }
   refresh(order.lines.map((line) => line.machineSlug))
+  return { ok: true }
+}
+
+const BUSY = "Maskinen er allerede optaget i hele eller dele af perioden."
+
+/** Udlejeren skriver selv en booking ind, fx når kunden ringer. Den er bekræftet med det samme. */
+export async function createManualBooking(raw: unknown): Promise<ActionResult> {
+  try { await requireAdmin() } catch { return { ok: false, error: "Du har ikke adgang til at oprette bookinger." } }
+  let input
+  try { input = parseManualBookingInput(raw) } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ugyldigt input" } }
+
+  const [selected] = await db.select().from(machine).where(eq(machine.slug, input.machineSlug)).limit(1)
+  if (!selected) return { ok: false, error: "Maskinen findes ikke" }
+  let zone = null
+  if (input.delivery) {
+    if (!selected.deliveryAvailable) return { ok: false, error: `${selected.name} kan ikke leveres.` }
+    zone = findDeliveryZone(await db.select().from(deliveryZone).where(eq(deliveryZone.active, true)), input.deliveryPostalCode ?? "")
+  }
+  const quote = calculateOrder({
+    lines: [{ days: rentalDays(input.startDate, input.endDate), dailyPrice: selected.dailyPrice, machineDeposit: selected.deposit, accessories: [] }],
+    delivery: input.delivery, zone, customerPercent: 0, code: null, today: todayInDenmark(),
+  })
+  const shared = {
+    userId: PHONE_USER_ID, customerName: input.customerName, customerEmail: input.customerEmail, customerPhone: input.customerPhone, notes: input.notes,
+    deliveryType: input.delivery ? "delivery" : "collection", deliveryAddress: input.deliveryAddress, deliveryPostalCode: input.deliveryPostalCode, status: "confirmed", deposit: quote.deposit,
+  }
+  const orderId = randomUUID()
+  let created: OrderRow
+  try {
+    created = await db.transaction(async (tx) => {
+      const [order] = await tx.insert(bookingOrder).values({ ...shared, id: orderId, deliveryFee: quote.deliveryFee, subtotal: quote.subtotal, total: quote.total }).returning()
+      await tx.insert(booking).values({ ...shared, id: randomUUID(), orderId, machineName: selected.name, machineSlug: selected.slug, startDate: input.startDate, endDate: input.endDate, total: quote.subtotal })
+      return order
+    })
+  } catch (error) {
+    if (errorCode(error) === "23P01") return { ok: false, error: BUSY }
+    throw error
+  }
+  if (input.customerEmail) {
+    const mail: OrderMail = { ...created, lines: [{ machineName: selected.name, startDate: input.startDate, endDate: input.endDate, items: [] }] }
+    after(() => sendOrderStatusChanged(mail, "confirmed"))
+  }
+  refresh([selected.slug])
+  return { ok: true }
+}
+
+/** Spær en maskine, fx til service. Kunderne ser dagene som optaget. */
+export async function createBlock(raw: unknown): Promise<ActionResult> {
+  try { await requireAdmin() } catch { return { ok: false, error: "Du har ikke adgang til at spærre maskiner." } }
+  let input
+  try { input = parseBlockInput(raw) } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ugyldigt input" } }
+  const [selected] = await db.select().from(machine).where(eq(machine.slug, input.machineSlug)).limit(1)
+  if (!selected) return { ok: false, error: "Maskinen findes ikke" }
+  try {
+    await db.insert(booking).values({
+      id: randomUUID(), userId: BLOCK_USER_ID, machineName: selected.name, machineSlug: selected.slug, startDate: input.startDate, endDate: input.endDate,
+      customerName: input.reason, customerEmail: "", customerPhone: "", status: "confirmed",
+    })
+  } catch (error) {
+    if (errorCode(error) === "23P01") return { ok: false, error: BUSY }
+    throw error
+  }
+  refresh([selected.slug])
+  return { ok: true }
+}
+
+/** Ophæv en spærring. Rører aldrig ved kundebookinger. */
+export async function removeBlock(id: string): Promise<ActionResult> {
+  try { await requireAdmin() } catch { return { ok: false, error: "Du har ikke adgang til at ændre spærringer." } }
+  if (typeof id !== "string" || !id) return { ok: false, error: "Ugyldig spærring" }
+  const removed = await db.update(booking).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(booking.id, id), eq(booking.userId, BLOCK_USER_ID), isNull(booking.orderId))).returning({ slug: booking.machineSlug })
+  if (!removed.length) return { ok: false, error: "Spærringen findes ikke" }
+  refresh([removed[0].slug])
   return { ok: true }
 }

@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { Brand } from "@/components/brand"
 import { company, companyReady } from "@/lib/company"
 
 export const metadata = { title: "Privatlivspolitik", description: "Sådan behandler vi dine personoplysninger, når du opretter en konto og booker maskiner.", alternates: { canonical: "/privatlivspolitik" } }
@@ -6,7 +6,7 @@ export const metadata = { title: "Privatlivspolitik", description: "Sådan behan
 export default function PrivacyPage() {
   return (
     <main className="legal-page">
-      <Link href="/" className="brand">maskin<span>udlejning</span></Link>
+      <Brand />
       <h1>Privatlivspolitik</h1>
       {!companyReady && <div className="legal-note"><strong>Udkast:</strong> Firmaoplysningerne mangler stadig. Politikken gælder først, når de er udfyldt.</div>}
 

@@ -5,8 +5,8 @@
 // Står en værdi i [klammer], vises "Udkast"-beskeden på de juridiske sider.
 export const company = {
   testMode: true,
-  name: "Maskinudlejning",
-  legalName: "Maskinudlejning Test ApS",
+  name: "Succes Maskinudlejning",
+  legalName: "Succes Maskinudlejning Test ApS",
   cvr: "12345678",
   address: "Industrivej 12, 7400 Herning",
   phone: "+45 70 20 10 10",

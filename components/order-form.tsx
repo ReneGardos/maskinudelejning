@@ -1,11 +1,14 @@
 "use client"
 
-import { FormEvent, useMemo, useState } from "react"
+import { Check } from "lucide-react"
+import { FormEvent, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { checkDiscountCode, createOrder } from "@/app/actions/bookings"
+import { DateRangeField } from "@/components/date-range-field"
+import { addDays, bookingHref, dayCount, formatPeriod, isFree, nextFreeStart } from "@/lib/availability-rules"
 import { isValidDateString, MAX_ORDER_LINES, rangesOverlap, rentalDays } from "@/lib/booking-rules"
-import { calculateOrder, type DiscountCodeRule, findDeliveryZone, formatKr, formatOrderNumber, type Zone } from "@/lib/pricing"
+import { calculateOrder, type DiscountCodeRule, findDeliveryZone, formatKr, formatOrderNumber, withVat, type Zone } from "@/lib/pricing"
 
 export type OrderAccessory = { id: string; name: string; description: string; dailyPrice: number; deposit: number }
 export type OrderMachine = {
@@ -21,6 +24,7 @@ type Props = {
   zones: Zone[]
   today: string
   customerPercent: number
+  signedIn: boolean
   initialSlugs: string[]
   initialStart: string
   initialEnd: string
@@ -30,16 +34,10 @@ type Props = {
 }
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
-const dayWord = (days: number) => (days === 1 ? "dag" : "dage")
-function formatDate(value: string) {
-  const [y, m, d] = value.split("-")
-  return `${d}.${m}.${y}`
-}
 
-export function OrderForm({ machines, zones, today, customerPercent, initialSlugs, initialStart, initialEnd, initialDelivery, initialPostalCode, defaults }: Props) {
+export function OrderForm({ machines, zones, today, customerPercent, signedIn, initialSlugs, initialStart, initialEnd, initialDelivery, initialPostalCode, defaults }: Props) {
   const router = useRouter()
   const bySlug = useMemo(() => new Map(machines.map((item) => [item.slug, item])), [machines])
-  const categories = useMemo(() => Array.from(new Set(machines.map((item) => item.category))).sort((a, b) => a.localeCompare(b, "da")), [machines])
 
   const [startDate, setStartDate] = useState(initialStart)
   const [endDate, setEndDate] = useState(initialEnd)
@@ -59,6 +57,8 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
   const periodOf = (line: Line) => line.ownPeriod ? { startDate: line.startDate, endDate: line.endDate } : { startDate, endDate }
   const validPeriod = (period: { startDate: string; endDate: string }) => isValidDateString(period.startDate) && isValidDateString(period.endDate) && period.endDate >= period.startDate && period.startDate >= today
   const sharedValid = validPeriod({ startDate, endDate })
+  // Kalenderen viser en dag som optaget, når mindst én af de valgte maskiner er det.
+  const sharedBooked = lines.filter((line) => !line.ownPeriod).flatMap((line) => bySlug.get(line.slug)?.bookedRanges ?? [])
 
   // Tjek pr. linje. Serveren og databasen tjekker altid selv; dette er kun for at give besked i tide.
   const checked = lines.map((line, index) => {
@@ -92,19 +92,26 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
 
   const blockers = [
     !lines.length && "Tilføj mindst én maskine",
-    checked.some((entry) => !entry.valid) && "Vælg en gyldig periode for alle maskiner",
+    checked.some((entry) => !entry.valid) && (sharedValid || !lines.some((line) => !line.ownPeriod) ? "Vælg periode for alle maskiner" : "Vælg lejeperiode"),
     checked.some((entry) => entry.booked) && "En maskine er optaget i den valgte periode",
     checked.some((entry) => entry.duplicate) && "Den samme maskine er valgt to gange i overlappende perioder",
     checked.some((entry) => entry.notDeliverable) && "En maskine kan ikke leveres",
     noZone && "Vi leverer ikke til postnummeret",
   ].filter(Boolean) as string[]
 
+  useEffect(() => { if (done) window.scrollTo({ top: 0, behavior: "instant" }) }, [done])
+
+  // Valgene følger med, hvis kunden logger ind undervejs.
+  const signInHref = `/sign-in?next=${encodeURIComponent(bookingHref({ slug: lines.map((line) => line.slug).join(",") || undefined, start: startDate, end: endDate, postalCode: delivery && postalReady ? postalCode : undefined }))}`
+
   function updateLine(key: string, change: Partial<Line>) {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...change } : line))
   }
 
-  function addMachine(slug: string) {
-    if (!slug || lines.length >= MAX_ORDER_LINES) return
+  function toggleMachine(slug: string) {
+    setError("")
+    if (lines.some((line) => line.slug === slug)) { setLines((current) => current.filter((line) => line.slug !== slug)); return }
+    if (lines.length >= MAX_ORDER_LINES) return
     setLines((current) => [...current, { key: newKey(), slug, ownPeriod: false, startDate: "", endDate: "", accessories: {} }])
   }
 
@@ -125,11 +132,12 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (blockers.length) { setError(blockers[0]); return }
+    if (blockers.length) { setError(`${blockers[0]}.`); return }
     const form = new FormData(event.currentTarget)
     setPending(true); setError("")
     try {
       const result = await createOrder({
+        website: String(form.get("website") ?? ""),
         lines: checked.map((entry) => ({ machineSlug: entry.line.slug, startDate: entry.period.startDate, endDate: entry.period.endDate, accessories: entry.chosen.map((item) => ({ id: item.id, quantity: item.quantity })) })),
         customerName: String(form.get("customerName") ?? ""),
         customerEmail: String(form.get("customerEmail") ?? ""),
@@ -142,7 +150,7 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
         discountCode: code?.code ?? "",
         acceptTerms: accepted,
       })
-      if (result.ok) { setDone({ orderNumber: result.orderNumber, total: result.total }); window.scrollTo({ top: 0, behavior: "smooth" }); router.refresh() }
+      if (result.ok) { setDone({ orderNumber: result.orderNumber, total: result.total }); router.refresh() }
       else if (result.unauthorized) router.push("/sign-in?next=/booking")
       else setError(result.error)
     } catch {
@@ -154,11 +162,12 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
 
   if (done) {
     return (
-      <section className="order-done">
-        <p className="eyebrow">Booking sendt</p>
-        <h1>Tak! Din booking {formatOrderNumber(done.orderNumber)} er modtaget.</h1>
-        <p className="lead">Samlet pris {formatKr(done.total)} ekskl. moms. Vi gennemgår bookingen og sender en bekræftelse på e-mail. Du kan følge status under Min konto.</p>
-        <div className="order-done-actions"><Link href="/min-konto" className="button button-dark">Gå til Min konto</Link><Link href="/maskiner" className="text-link">Se flere maskiner</Link></div>
+      <section className="order-done" role="status">
+        <span className="order-done-mark" aria-hidden><Check size={28} /></span>
+        <h1>Tak. Vi har modtaget din booking.</h1>
+        <p className="order-done-number">{formatOrderNumber(done.orderNumber)}</p>
+        <p>Samlet pris {formatKr(withVat(done.total))} inkl. moms. Maskinen er reserveret til dig, og vi kontakter dig med en bekræftelse. {signedIn ? "Du kan følge status under Min konto." : "Gem bookingnummeret, hvis du får brug for at ringe til os."}</p>
+        <div className="order-done-actions">{signedIn && <Link href="/min-konto" className="button button-dark">Se mine bookinger</Link>}<Link href="/maskiner" className="text-link">Se flere maskiner</Link></div>
       </section>
     )
   }
@@ -167,30 +176,39 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
     <form className="order-layout" onSubmit={submit}>
       <div className="order-main">
         <section className="order-step">
-          <header><span className="step-number">1</span><div><h2>Periode</h2><p className="muted">Gælder alle maskiner. Du kan give en maskine sin egen periode længere nede.</p></div></header>
-          <div className="form-row">
-            <label>Fra<input type="date" required min={today} value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate && e.target.value > endDate) setEndDate(e.target.value) }} /></label>
-            <label>Til<input type="date" required min={startDate || today} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+          <header><span className="step-number">1</span><h2>Hvilke maskiner?</h2></header>
+          <p className="muted">Vælg gerne flere. Priserne er pr. dag.</p>
+          <div className="qb-machines">
+            {machines.map((machine) => {
+              const isOn = lines.some((line) => line.slug === machine.slug)
+              const free = sharedValid ? isFree(machine.bookedRanges, startDate, endDate) : null
+              return (
+                <label key={machine.slug} className={`qb-machine${isOn ? " active" : ""}${free === false ? " busy" : ""}`}>
+                  <input type="checkbox" checked={isOn} disabled={!isOn && lines.length >= MAX_ORDER_LINES} onChange={() => toggleMachine(machine.slug)} />
+                  <img src={machine.image} alt="" loading="lazy" />
+                  <span className="qb-machine-text"><strong>{machine.name}</strong><small>{formatKr(withVat(machine.dailyPrice))} inkl. · {formatKr(machine.dailyPrice)} ekskl. moms{free === false && <span className="qb-badge busy">Optaget</span>}</small></span>
+                  <span className="qb-check" aria-hidden><Check size={14} /></span>
+                </label>
+              )
+            })}
           </div>
-          {sharedValid && <p className="muted">{rentalDays(startDate, endDate)} {dayWord(rentalDays(startDate, endDate))}, begge dage medregnet.</p>}
+          {lines.length >= MAX_ORDER_LINES && <p className="muted">Højst {MAX_ORDER_LINES} maskiner pr. booking. Ring til os ved større opgaver.</p>}
         </section>
 
         <section className="order-step">
-          <header><span className="step-number">2</span><div><h2>Maskiner</h2><p className="muted">Tilføj de maskiner, du skal bruge, og vælg tilbehør til hver.</p></div></header>
-          {checked.length === 0 && <p className="order-empty">Ingen maskiner valgt endnu.</p>}
+          <header><span className="step-number">2</span><h2>Hvornår?</h2></header>
+          <DateRangeField start={startDate} end={endDate} today={today} bookedRanges={sharedBooked} onChange={(from, to) => { setStartDate(from); setEndDate(to); setError("") }} />
           {checked.map(({ line, machine, period, valid, days, booked, duplicate, chosen, notDeliverable }, index) => (
             <article className={`order-line${booked || duplicate || notDeliverable ? " has-error" : ""}`} key={line.key}>
               <div className="order-line-head">
                 <img src={machine.image} alt="" className="order-line-thumb" />
-                <div className="order-line-title"><span className="eyebrow">{index + 1} · {machine.category}</span><strong>{machine.name}</strong><small>{formatKr(machine.dailyPrice)} pr. dag{machine.deposit > 0 ? ` · depositum ${formatKr(machine.deposit)}` : ""}</small></div>
-                <div className="order-line-price">{valid ? <><strong>{formatKr(quote.lines[index].subtotal)}</strong><small>{days} {dayWord(days)}</small></> : <small className="muted">Vælg periode</small>}</div>
+                <div className="order-line-title"><strong>{machine.name}</strong><small>{formatKr(withVat(machine.dailyPrice))} pr. dag inkl. moms{machine.deposit > 0 ? ` · depositum ${formatKr(machine.deposit)}` : ""}</small></div>
+                <div className="order-line-price">{valid ? <><strong>{formatKr(withVat(quote.lines[index].subtotal))}</strong><small>{dayCount(days)}, inkl. moms</small></> : <small className="muted">Vælg periode</small>}</div>
               </div>
 
               <div className="order-line-period">
-                <label className="check"><input type="checkbox" checked={line.ownPeriod} onChange={(e) => updateLine(line.key, { ownPeriod: e.target.checked, startDate: line.startDate || startDate, endDate: line.endDate || endDate })} /> Egen periode for denne maskine</label>
-                {line.ownPeriod
-                  ? <div className="form-row"><label>Fra<input type="date" required min={today} value={line.startDate} onChange={(e) => updateLine(line.key, { startDate: e.target.value, endDate: line.endDate && e.target.value > line.endDate ? e.target.value : line.endDate })} /></label><label>Til<input type="date" required min={line.startDate || today} value={line.endDate} onChange={(e) => updateLine(line.key, { endDate: e.target.value })} /></label></div>
-                  : valid && <span className="muted">{formatDate(period.startDate)} – {formatDate(period.endDate)}</span>}
+                {(lines.length > 1 || line.ownPeriod) && <label className="check"><input type="checkbox" checked={line.ownPeriod} onChange={(e) => updateLine(line.key, { ownPeriod: e.target.checked, startDate: line.startDate || startDate, endDate: line.endDate || endDate })} /> Andre datoer for denne maskine</label>}
+                {line.ownPeriod && <DateRangeField label={`Periode for ${machine.name}`} start={line.startDate} end={line.endDate} today={today} bookedRanges={machine.bookedRanges} onChange={(from, to) => updateLine(line.key, { startDate: from, endDate: to })} />}
               </div>
 
               {machine.accessories.length > 0 && (
@@ -198,44 +216,33 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
                   <span className="order-sub">Tilbehør</span>
                   {machine.accessories.map((item) => (
                     <label className="order-accessory" key={item.id}>
-                      <span><strong>{item.name}</strong><small>{formatKr(item.dailyPrice)} pr. dag{item.deposit > 0 ? ` · depositum ${formatKr(item.deposit)}` : ""}{item.description ? ` · ${item.description}` : ""}</small></span>
+                      <span><strong>{item.name}</strong><small>{formatKr(withVat(item.dailyPrice))} pr. dag inkl. moms{item.deposit > 0 ? ` · depositum ${formatKr(item.deposit)}` : ""}{item.description ? ` · ${item.description}` : ""}</small></span>
                       <select value={line.accessories[item.id] ?? 0} onChange={(e) => updateLine(line.key, { accessories: { ...line.accessories, [item.id]: Number(e.target.value) } })} aria-label={`Antal ${item.name}`}>
                         {Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{n === 0 ? "Ingen" : `${n} stk.`}</option>)}
                       </select>
                     </label>
                   ))}
-                  {chosen.length > 0 && valid && <small className="muted">Tilbehør i alt: {formatKr(quote.lines[index].accessoriesTotal)}</small>}
+                  {chosen.length > 0 && valid && <small className="muted">Tilbehør i alt: {formatKr(withVat(quote.lines[index].accessoriesTotal))} inkl. moms</small>}
                 </div>
               )}
 
-              {booked && <p className="form-error" role="alert">Maskinen er optaget i hele eller dele af perioden. Optaget: {machine.bookedRanges.map((range) => range.startDate === range.endDate ? formatDate(range.startDate) : `${formatDate(range.startDate)} – ${formatDate(range.endDate)}`).join(", ")}.</p>}
+              {booked && (() => {
+                const next = nextFreeStart(machine.bookedRanges, addDays(period.startDate, 1), days)
+                const until = next ? addDays(next, days - 1) : ""
+                return <p className="form-error" role="alert">Maskinen er optaget i perioden.{next && <> <button type="button" className="text-link" onClick={() => { if (line.ownPeriod) updateLine(line.key, { startDate: next, endDate: until }); else { setStartDate(next); setEndDate(until) } }}>Vælg {formatPeriod(next, until)} i stedet</button></>}</p>
+              })()}
               {duplicate && <p className="form-error" role="alert">Samme maskine er valgt i en overlappende periode.</p>}
               {notDeliverable && <p className="form-error" role="alert">Denne maskine kan kun afhentes.</p>}
               <div className="order-line-actions"><button type="button" className="text-link" onClick={() => setLines((current) => current.filter((other) => other.key !== line.key))}>Fjern</button></div>
             </article>
           ))}
-          {lines.length < MAX_ORDER_LINES
-            ? (
-              <label className="order-add">
-                <span>Tilføj maskine</span>
-                <select value="" onChange={(e) => addMachine(e.target.value)}>
-                  <option value="">Vælg maskine…</option>
-                  {categories.map((category) => (
-                    <optgroup label={category} key={category}>
-                      {machines.filter((item) => item.category === category).map((item) => <option value={item.slug} key={item.slug}>{item.name} · {formatKr(item.dailyPrice)}/dag</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-            )
-            : <p className="muted">Højst {MAX_ORDER_LINES} maskiner pr. booking. Kontakt os ved større opgaver.</p>}
         </section>
 
         <section className="order-step">
-          <header><span className="step-number">3</span><div><h2>Levering</h2><p className="muted">Levering og afhentning betales én gang for hele bookingen.</p></div></header>
+          <header><span className="step-number">3</span><h2>Hent selv eller få leveret?</h2></header>
           <div className="choice-row">
-            <label className={`choice${!delivery ? " selected" : ""}`}><input type="radio" name="deliveryChoice" checked={!delivery} onChange={() => setDelivery(false)} /><span><strong>Afhentning</strong><small>Hent og aflever selv hos os</small></span></label>
-            <label className={`choice${delivery ? " selected" : ""}`}><input type="radio" name="deliveryChoice" checked={delivery} onChange={() => setDelivery(true)} /><span><strong>Levering</strong><small>Vi leverer og henter på adressen</small></span></label>
+            <label className={`choice${!delivery ? " selected" : ""}`}><input type="radio" name="deliveryChoice" checked={!delivery} onChange={() => setDelivery(false)} /><span><strong>Hent selv</strong><small>I Herning. Gratis</small></span></label>
+            <label className={`choice${delivery ? " selected" : ""}`}><input type="radio" name="deliveryChoice" checked={delivery} onChange={() => setDelivery(true)} /><span><strong>Levering</strong><small>Vi kører maskinen ud og henter den igen</small></span></label>
           </div>
           {delivery && (
             <>
@@ -243,7 +250,7 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
                 <label>Leveringsadresse<input required minLength={3} maxLength={200} autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} /></label>
                 <label>Postnummer<input required inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="postal-code" value={postalCode} onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))} /></label>
               </div>
-              {zone && <p className="muted">Leveringszone: <strong>{zone.name}</strong> · {formatKr(quote.deliveryFee)} for levering og afhentning</p>}
+              {zone && <p className="muted">Leveringszone: <strong>{zone.name}</strong> · {formatKr(withVat(quote.deliveryFee))} inkl. moms for hele bookingen</p>}
               {noZone && <p className="form-error" role="alert">Vi leverer desværre ikke til det postnummer. Kontakt os, eller vælg afhentning.</p>}
               {priceAgreed && <p className="muted">Leveringsprisen aftales, når vi bekræfter bookingen.</p>}
             </>
@@ -251,25 +258,27 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
         </section>
 
         <section className="order-step">
-          <header><span className="step-number">4</span><div><h2>Kontaktoplysninger</h2></div></header>
+          <header><span className="step-number">4</span><h2>Hvem er du?</h2></header>
+          {!signedIn && <p className="muted">Du behøver ikke oprette en konto. Har du en, så <Link href={signInHref} className="text-link">log ind</Link> og få dine oplysninger udfyldt.</p>}
+          <label className="hp" aria-hidden>Hjemmeside<input name="website" tabIndex={-1} autoComplete="off" /></label>
           <div className="form-row">
             <label>Navn<input name="customerName" required minLength={2} maxLength={100} autoComplete="name" defaultValue={defaults.name} /></label>
-            <label>Firma <span className="muted">(valgfrit)</span><input name="company" maxLength={120} autoComplete="organization" defaultValue={defaults.company} /></label>
+            <label>Firma (valgfrit)<input name="company" maxLength={120} autoComplete="organization" defaultValue={defaults.company} /></label>
           </div>
           <div className="form-row">
-            <label>Email<input name="customerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={defaults.email} /></label>
+            <label>E-mail<input name="customerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={defaults.email} /></label>
             <label>Telefon<input name="customerPhone" type="tel" required autoComplete="tel" defaultValue={defaults.phone} /></label>
           </div>
-          <label>Besked <span className="muted">(valgfrit)</span><textarea name="notes" rows={3} maxLength={1000} placeholder="Fx adgangsforhold, tidspunkt for levering eller opgavens art" /></label>
+          <label>Besked (valgfrit)<textarea name="notes" rows={3} maxLength={1000} placeholder="Fx hvornår du henter, eller hvor vi kan køre ind" /></label>
         </section>
       </div>
 
-      <aside className="order-summary" aria-live="polite">
+      <aside className="order-summary" id="oversigt" aria-live="polite">
         <h2>Oversigt</h2>
         {checked.length === 0 ? <p className="muted">Tilføj maskiner for at se prisen.</p> : (
           <div className="summary-lines">
             {checked.map((entry, index) => (
-              <div className="summary-row" key={entry.line.key}><span>{entry.machine.name}{entry.valid ? <small>{entry.days} {dayWord(entry.days)}{entry.chosen.length ? ` · ${entry.chosen.length} tilbehør` : ""}</small> : <small>Mangler periode</small>}</span><span>{formatKr(quote.lines[index].subtotal)}</span></div>
+              <div className="summary-row" key={entry.line.key}><span>{entry.machine.name}{entry.valid ? <small>{dayCount(entry.days)}{entry.chosen.length ? ` · ${entry.chosen.length} tilbehør` : ""}</small> : <small>Mangler periode</small>}</span><span>{formatKr(quote.lines[index].subtotal)}</span></div>
             ))}
           </div>
         )}
@@ -277,11 +286,13 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
           <div className="summary-row"><span>Leje</span><span>{formatKr(quote.subtotal)}</span></div>
           {delivery && <div className="summary-row"><span>Levering og afhentning</span><span>{zone ? formatKr(quote.deliveryFee) : priceAgreed ? "Aftales" : "–"}</span></div>}
           {quote.discount > 0 && <div className="summary-row discount"><span>Rabat<small>{quote.discountLabel}</small></span><span>−{formatKr(quote.discount)}</span></div>}
-          <div className="summary-row summary-total"><span>I alt ekskl. moms</span><span>{formatKr(quote.total)}</span></div>
-          {quote.deposit > 0 && <div className="summary-row summary-deposit"><span>Depositum<small>Opkræves separat og refunderes</small></span><span>{formatKr(quote.deposit)}</span></div>}
+          <div className="summary-row"><span>I alt ekskl. moms</span><span>{formatKr(quote.total)}</span></div>
+          <div className="summary-row"><span>Moms 25 %</span><span>{formatKr(withVat(quote.total) - quote.total)}</span></div>
+          <div className="summary-row summary-total"><span>I alt inkl. moms</span><span>{formatKr(withVat(quote.total))}</span></div>
+          {quote.deposit > 0 && <div className="summary-row summary-deposit"><span>Depositum<small>Betales tilbage ved aflevering</small></span><span>{formatKr(quote.deposit)}</span></div>}
         </div>
 
-        <div className="summary-code">
+        {signedIn && <div className="summary-code">
           {code ? (
             <p className="muted">Rabatkode <strong>{code.code}</strong> · <button type="button" className="text-link" onClick={() => { setCode(null); setCodeMessage("") }}>Fjern</button></p>
           ) : (
@@ -293,14 +304,18 @@ export function OrderForm({ machines, zones, today, customerPercent, initialSlug
           {codeMessage && <p className="form-error" role="alert">{codeMessage}</p>}
           {code && quote.codeError && <p className="muted">{quote.codeError}</p>}
           {customerPercent > 0 && <p className="muted">Din faste kunderabat: {customerPercent} %</p>}
-        </div>
+        </div>}
 
         <label className="check"><input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> <span>Jeg accepterer <Link href="/handelsbetingelser" target="_blank" className="text-link">handelsbetingelserne</Link> og <Link href="/privatlivspolitik" target="_blank" className="text-link">privatlivspolitikken</Link>.</span></label>
         {error && <p className="form-error" role="alert">{error}</p>}
-        {!error && blockers.length > 0 && lines.length > 0 && <p className="muted">{blockers[0]}.</p>}
-        <button className="button button-dark order-submit" disabled={pending || blockers.length > 0}>{pending ? "Sender booking…" : "Send booking"}</button>
+        <button className="button button-orange order-submit" disabled={pending}>{pending ? "Sender booking…" : "Send booking"}</button>
         <p className="muted small-print">Bookingen er bindende, når vi har bekræftet den på e-mail.</p>
       </aside>
+
+      <div className="order-bar">
+        <span>{blockers.length ? <small>{blockers[0]}</small> : <><strong>{formatKr(withVat(quote.total))}</strong><small>inkl. moms</small></>}</span>
+        <a href="#oversigt" className="button button-dark">Se oversigt</a>
+      </div>
     </form>
   )
 }

@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getSessionUser } from "@/lib/session"
@@ -5,7 +6,7 @@ import { getMyOrders } from "@/app/actions/bookings"
 import { LogoutButton } from "@/components/logout-button"
 import { CancelBookingButton } from "@/components/cancel-booking-button"
 import { canCancelOrder } from "@/lib/booking-rules"
-import { formatKr, formatOrderNumber } from "@/lib/pricing"
+import { formatKr, formatOrderNumber, withVat } from "@/lib/pricing"
 
 const statusLabel = (status: string) => status === "pending" ? "Afventer" : status === "confirmed" ? "Bekræftet" : "Annulleret"
 const formatDate = (value: string) => value.split("-").reverse().join(".")
@@ -17,7 +18,7 @@ export default async function AccountPage() {
   return (
     <main className="account-page">
       <header className="account-header">
-        <Link href="/" className="brand">maskin<span>udlejning</span></Link>
+        <Brand />
         <div>
           <span className="muted">Hej, {user.name}</span>
           {user.role === "admin" && <Link href="/admin" className="text-link">Administration</Link>}
@@ -54,7 +55,7 @@ export default async function AccountPage() {
                     {order.discountAmount > 0 && <div>Rabat: −{formatKr(order.discountAmount)}{order.discountLabel ? ` (${order.discountLabel})` : ""}</div>}
                     {order.deposit > 0 && <div>Depositum {formatKr(order.deposit)} opkræves separat</div>}
                   </div>
-                  <div className="order-card-total"><small>I alt ekskl. moms</small><strong>{formatKr(order.total)}</strong>{canCancelOrder(order.lines) && order.status !== "cancelled" && <CancelBookingButton id={order.id} />}</div>
+                  <div className="order-card-total"><small>I alt inkl. moms</small><strong>{formatKr(withVat(order.total))}</strong><Link href={`/booking?maskine=${Array.from(new Set(order.lines.map((line) => line.machineSlug))).join(",")}`} className="text-link">Book igen</Link>{canCancelOrder(order.lines) && order.status !== "cancelled" && <CancelBookingButton id={order.id} />}</div>
                 </div>
               </article>
             ))}

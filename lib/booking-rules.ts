@@ -212,3 +212,8 @@ export function canCancelOrder(lines: Array<{ startDate: string; status: string 
   const active = lines.filter((line) => line.status !== "cancelled")
   return active.length > 0 && active.every((line) => canCancelBooking(line.startDate, line.status))
 }
+
+/** Spærringer (service, reparation) ligger i booking-tabellen uden ordre, så de automatisk blokerer kalenderen. */
+export const BLOCK_USER_ID = "spaerring"
+/** Bookinger, udlejeren selv har skrevet ind. */
+export const PHONE_USER_ID = "telefon"
