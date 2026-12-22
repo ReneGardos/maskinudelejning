@@ -387,3 +387,6 @@ h2,h3{line-height:1.15}
 .auth-page{background:var(--ink)}
 .test-banner{background:var(--warm);color:var(--ink)}
 .order-bar strong,.ladder strong,.dayprice strong{font-weight:700}
+/* Felter må aldrig være bredere end deres kolonne. */
+.form-row>*{min-width:0}
+:is(.order-step,.auth-form,.booking-form) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0}
