@@ -250,7 +250,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, i
                 <label>Leveringsadresse<input required minLength={3} maxLength={200} autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} /></label>
                 <label>Postnummer<input required inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="postal-code" value={postalCode} onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))} /></label>
               </div>
-              {zone && <p className="muted">Leveringszone: <strong>{zone.name}</strong> · {formatKr(withVat(quote.deliveryFee))} inkl. moms for hele bookingen</p>}
+              {zone && <p className="muted">Levering, {zone.name}: <strong>{formatKr(withVat(quote.deliveryFee))} inkl. moms</strong>. Vi kører ud og henter igen, samme pris uanset antal maskiner.</p>}
               {noZone && <p className="form-error" role="alert">Vi leverer desværre ikke til det postnummer. Kontakt os, eller vælg afhentning.</p>}
               {priceAgreed && <p className="muted">Leveringsprisen aftales, når vi bekræfter bookingen.</p>}
             </>

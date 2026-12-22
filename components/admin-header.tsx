@@ -8,7 +8,7 @@ const links = [
   { href: "/admin/maskiner", label: "Maskiner" },
   { href: "/admin/kunder", label: "Kunder" },
   { href: "/admin/rabatkoder", label: "Rabatkoder" },
-  { href: "/admin/zoner", label: "Leveringszoner" },
+  { href: "/admin/zoner", label: "Levering" },
 ]
 
 export function AdminHeader({ current }: { current: string }) {

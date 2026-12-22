@@ -304,3 +304,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!impo
 .order-done h1{line-height:1.08;font-size:clamp(1.8rem,5vw,2.4rem)}
 .admin-form label,.order-step label{align-content:start}
 .admin-form .form-row{align-items:start}
+.zone-calc{border:1px solid var(--line);border-radius:14px;padding:4px 14px}
+.zone-calc[open]{padding-bottom:14px}
+.zone-calc summary{cursor:pointer;font-weight:600;min-height:44px;align-content:center}
+.zone-calc p{margin:12px 0;font-size:15px}
+.zone-calc-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
