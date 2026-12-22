@@ -28,7 +28,6 @@ export default async function AccountPage() {
         </div>
       </header>
       <section className="account-shell">
-        <p className="eyebrow">Min konto</p>
         <h1>Dine bookinger</h1>
         <p className="lead">Status, maskiner og priser for dine bookinger.</p>
         {orders.length === 0 ? (

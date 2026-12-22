@@ -25,7 +25,7 @@ export default async function AdminCustomersPage() {
     <main className="admin-page">
       <AdminHeader current="/admin/kunder" />
       <section className="admin-shell">
-        <div className="admin-title"><div><p className="eyebrow">Kunder</p><h1>Kunder og rabatter</h1><p className="muted">Giv faste kunder en procentrabat. Den bruges automatisk, når de booker, medmindre en rabatkode giver mere.</p></div></div>
+        <div className="admin-title"><div><h1>Kunder og rabatter</h1><p className="muted">Giv faste kunder en procentrabat. Den bruges automatisk, når de booker, medmindre en rabatkode giver mere.</p></div></div>
         <AdminCustomers customers={users.map((row) => {
           const stat = stats.find((item) => item.userId === row.id)
           const discount = discounts.find((item) => item.userId === row.id)

@@ -190,7 +190,7 @@ export function OrderForm({ machines, zones, today, customerPercent, signedIn, s
                 <label key={machine.slug} className={`qb-machine${isOn ? " active" : ""}${free === false ? " busy" : ""}`}>
                   <input type="checkbox" checked={isOn} disabled={!isOn && lines.length >= MAX_ORDER_LINES} onChange={() => toggleMachine(machine.slug)} />
                   <img src={machine.image} alt="" loading="lazy" />
-                  <span className="qb-machine-text"><strong>{machine.name}</strong><small>{formatKr(withVat(machine.dailyPrice))} inkl. · {formatKr(machine.dailyPrice)} ekskl. moms{free === false && <span className="qb-badge busy">Optaget</span>}</small></span>
+                  <span className="qb-machine-text"><strong>{machine.name}</strong><small><span className="nowrap">{formatKr(withVat(machine.dailyPrice))} inkl. moms</span> <span className="nowrap">{formatKr(machine.dailyPrice)} ekskl. moms</span>{free === false && <span className="qb-badge busy">Optaget</span>}</small></span>
                   <span className="qb-check" aria-hidden><Check size={14} /></span>
                 </label>
               )

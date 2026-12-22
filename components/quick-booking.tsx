@@ -100,7 +100,7 @@ export function QuickBooking({ machines, zones, today, settings }: { machines: Q
                     <img src={item.image} alt="" />
                     <span className="qb-machine-text">
                       <strong>{item.name}</strong>
-                      <small>{formatKr(withVat(item.dailyPrice))} inkl. · {formatKr(item.dailyPrice)} ekskl. moms{free === true && <span className="qb-badge ok">Ledig</span>}{free === false && <span className="qb-badge busy">Optaget</span>}</small>
+                      <small><span className="nowrap">{formatKr(withVat(item.dailyPrice))} inkl. moms</span> <span className="nowrap">{formatKr(item.dailyPrice)} ekskl. moms</span>{free === true && <span className="qb-badge ok">Ledig</span>}{free === false && <span className="qb-badge busy">Optaget</span>}</small>
                     </span>
                     <span className="qb-check" aria-hidden><Check size={14} /></span>
                   </label>

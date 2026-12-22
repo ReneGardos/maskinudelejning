@@ -1,6 +1,6 @@
 import Link from "next/link"
-import { ArrowRight, CalendarDays, Search, Truck } from "lucide-react"
-import { DayPrice } from "@/components/price"
+import { Mark } from "@/components/brand"
+import { PriceBoard } from "@/components/price-board"
 import { QuickBooking, type QuickMachine } from "@/components/quick-booking"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
@@ -27,26 +27,15 @@ export default function HomePage({ machines, zones, today, settings }: { machine
       <SiteHeader />
       <section className="h-hero">
         <div className="container">
-          <h1>Lej maskinen. <em>Kom hurtigere i mål.</em></h1>
-          <p>Se ledighed og pris med det samme. Hent selv i Herning, eller få leveret i Midtjylland.</p>
+          <h1>Lej maskinen. Slip for at eje den.</h1>
+          <p>Vælg dine datoer, og se hele prisen med det samme. Hent i Herning, eller få den leveret.</p>
         </div>
+        <Mark className="h-digger" />
       </section>
 
       <section className="h-booking" id="booking"><div className="container"><div className="booking-card"><QuickBooking machines={quick} zones={zones} today={today} settings={settings} /></div></div></section>
 
-      <section className="h-section" id="maskiner">
-        <div className="container">
-          <div className="h-head"><h2>Klar til leje</h2><Link href="/maskiner" className="text-link">Se alle {machines.length} maskiner <ArrowRight size={16} aria-hidden /></Link></div>
-          <div className="h-machines">
-            {machines.slice(0, 6).map((machine) => (
-              <Link href={`/maskiner/${machine.slug}`} className="h-machine" key={machine.slug}>
-                <img src={machine.image} alt="" loading="lazy" />
-                <div><h3>{machine.name}</h3><p>{machine.specs.slice(0, 2).map(([, value]) => value).join(" · ")}</p><DayPrice amount={machine.dailyPrice} /></div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
+      <section className="h-section" id="maskiner"><div className="container"><PriceBoard machines={machines} settings={settings} /></div></section>
 
       {projects.length > 0 && (
         <section className="h-section sand" id="projekter">
@@ -64,26 +53,27 @@ export default function HomePage({ machines, zones, today, settings }: { machine
         </section>
       )}
 
-      <section className="h-section dark" id="saadan">
+      <section className="h-section" id="saadan">
         <div className="container">
-          <h2>Tre trin. <em>Så er du i gang.</em></h2>
+          <h2>Sådan lejer du</h2>
           <ol className="h-steps">
-            <li><Search size={24} aria-hidden /><h3>Find din maskine</h3><p>Søg på maskinen, eller vælg opgaven.</p></li>
-            <li><CalendarDays size={24} aria-hidden /><h3>Vælg dato og book</h3><p>Kalenderen viser, hvornår maskinen er ledig. Du behøver ikke oprette en konto.</p></li>
-            <li><Truck size={24} aria-hidden /><h3>Hent eller få leveret</h3><p>Vi gør maskinen klar. Bliver du færdig før tid, melder du den af og betaler for færre dage.</p></li>
+            <li><h3>Find din maskine</h3><p>Søg på maskinen, eller vælg opgaven.</p></li>
+            <li><h3>Vælg dato og book</h3><p>Kalenderen viser, hvornår maskinen er ledig. Du behøver ikke oprette en konto.</p></li>
+            <li><h3>Hent eller få leveret</h3><p>Vi gør maskinen klar. Bliver du færdig før tid, betaler du for færre dage.</p></li>
           </ol>
         </div>
       </section>
 
-      <section className="h-section">
-        <div className="container h-about">
-          <div><h2>Ordentligt materiel. <em>Ordentlig service.</em></h2><p>Du får en maskine, der er tjekket, en pris uden overraskelser og et lokalt team, der tager telefonen.</p><Link href="/booking" className="button button-dark">Ny booking <ArrowRight size={17} aria-hidden /></Link></div>
+      <section className="h-photo">
+        <img src="/category-compaction.webp" alt="Pladevibrator i brug på en grusplads" loading="lazy" />
+        <div className="h-terms">
+          <h2>Ingen overraskelser</h2>
           <dl>
             <div><dt>Hele prisen fra start</dt><dd>Leje, levering og depositum vises, før du booker. Intet miljøtillæg og intet bookinggebyr.</dd></div>
-            <div><dt>Billigere, når du lejer længere</dt><dd>En uge koster {String(settings.weekDays).replace(".", ",")} dagspriser, og en måned koster {String(settings.monthDays).replace(".", ",")}. Rabatten kommer af sig selv.</dd></div>
-            <div><dt>Planen må gerne ændre sig</dt><dd>Forlæng, aflever før tid, eller afbestil gratis indtil dagen før. Det klarer du selv online, hele døgnet.</dd></div>
-            <div><dt>Ingen konto</dt><dd>Navn, mail og telefon er nok, både for private og firmaer.</dd></div>
+            <div><dt>Billigere, når du lejer længere</dt><dd>En uge koster {String(settings.weekDays).replace(".", ",")} dagspriser, og en måned koster {String(settings.monthDays).replace(".", ",")}. Rabatten trækkes fra af sig selv.</dd></div>
+            <div><dt>Planen må gerne ændre sig</dt><dd>Forlæng, aflever før tid, eller afbestil gratis indtil dagen før. Det klarer du selv online.</dd></div>
           </dl>
+          <Link href="/booking" className="button button-dark">Ny booking</Link>
         </div>
       </section>
       <SiteFooter />

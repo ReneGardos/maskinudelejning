@@ -15,7 +15,7 @@ export default async function Page() {
     "@id": `${SITE_URL}/#virksomhed`,
     name: SITE_NAME,
     url: SITE_URL,
-    image: absoluteUrl("/maskiner-hero.webp"),
+    image: absoluteUrl("/og.png"),
     description: "Udlejning af pladevibrator, betonblander, brydehammer og flamingoskærer til private og erhverv.",
     areaServed: { "@type": "AdministrativeArea", name: "Midtjylland" },
     ...(company.cvr.startsWith("[") ? {} : { telephone: company.phone, email: company.email, address: { "@type": "PostalAddress", streetAddress: company.address.split(",")[0], addressCountry: "DK" } }),
