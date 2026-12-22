@@ -8,7 +8,6 @@ import { company } from "@/lib/company"
 
 const links = [
   { href: "/maskiner", label: "Maskiner" },
-  { href: "/#projekter", label: "Find din maskine" },
   { href: "/#saadan", label: "Sådan fungerer det" },
   { href: "/#kontakt", label: "Kontakt" },
 ]

@@ -1,13 +1,12 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
-import { Archivo_Black, Inter } from 'next/font/google'
+import { DM_Sans } from 'next/font/google'
 import { company } from '@/lib/company'
 import { SITE_AREA, SITE_NAME, SITE_URL } from '@/lib/site'
 import './globals.css'
 import './ui.css'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' })
-const display = Archivo_Black({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' })
+const sans = DM_Sans({ subsets: ['latin', 'latin-ext'], variable: '--font-sans', display: 'swap' })
 
 const description = `Lej pladevibrator, betonblander, brydehammer og flamingoskærer i ${SITE_AREA}. Se ledighed og pris med det samme, book online, og få leveret eller hent selv.`
 
@@ -24,8 +23,8 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 }
 
-export const viewport: Viewport = { colorScheme: 'light', themeColor: '#ff7a1a', width: 'device-width', initialScale: 1 }
+export const viewport: Viewport = { colorScheme: 'light', themeColor: '#ffffff', width: 'device-width', initialScale: 1 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="da" className={`${inter.variable} ${display.variable}`}><body>{company.testMode && <div className="test-banner" role="note">Testside: firmaoplysningerne er opdigtede, og bookinger er ikke bindende.</div>}{children}{process.env.NODE_ENV === 'production' && <Analytics />}</body></html>
+  return <html lang="da" className={sans.variable}><body>{company.testMode && <div className="test-banner" role="note">Testside: firmaoplysningerne er opdigtede, og bookinger er ikke bindende.</div>}{children}{process.env.NODE_ENV === 'production' && <Analytics />}</body></html>
 }

@@ -26,5 +26,5 @@ export default async function Page() {
     })),
   }
   const website = { "@context": "https://schema.org", "@type": "WebSite", name: SITE_NAME, url: SITE_URL, inLanguage: "da-DK" }
-  return <><JsonLd data={business} /><JsonLd data={website} /><HomePage machines={catalog.machines} zones={catalog.zones} today={catalog.today} settings={catalog.settings} /></>
+  return <><JsonLd data={business} /><JsonLd data={website} /><HomePage machines={catalog.machines} today={catalog.today} settings={catalog.settings} /></>
 }
